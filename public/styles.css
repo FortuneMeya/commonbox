@@ -55,6 +55,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .button-primary:hover { background: var(--green-dark); box-shadow: 0 8px 18px rgba(49, 93, 74, .17); }
 .button-outline { border-color: #a9b2a7; background: transparent; color: var(--ink); }
 .button-outline:hover { background: var(--white); border-color: var(--green); }
+.button-danger { background: #963f33; color: #fffdf8; }
+.button-danger:hover { background: #782f27; }
 .button-light { background: var(--white); color: var(--green-dark); }
 .button-light:hover { background: #e7e9dc; }
 .button-full { width: 100%; min-height: 50px; }
@@ -169,6 +171,8 @@ h1 em, h2 em { color: var(--green); font-weight: 400; }
 .listing-area { margin-left: auto; color: #869087; font-size: .64rem; }
 .listing-action { width: 100%; min-height: 42px; margin-top: 14px; border: 1px solid #c6d1c4; border-radius: 9px; background: #f4f7f0; color: var(--green); cursor: pointer; font-size: .74rem; font-weight: 700; transition: background .18s ease; }
 .listing-action:hover { background: #e6eee3; }
+.report-action { display: block; margin: 8px auto 0; padding: 3px 6px; border: 0; background: transparent; color: #7f8980; cursor: pointer; font-size: .61rem; }
+.report-action:hover { color: #963f33; text-decoration: underline; }
 .empty-state { padding: 58px 18px; border: 1px dashed #bdc5b8; border-radius: 17px; text-align: center; }
 .empty-illustration { width: 52px; height: 52px; display: grid; place-items: center; margin: 0 auto 16px; border-radius: 18px; background: #e6eadf; color: var(--green); font-size: 1.4rem; }
 .empty-state h3 { margin: 0 0 6px; font-family: Georgia, "Times New Roman", serif; font-size: 1.45rem; font-weight: 400; }
@@ -292,8 +296,11 @@ h1 em, h2 em { color: var(--green); font-weight: 400; }
 .mini-action { min-height: 31px; padding: 0 10px; border: 1px solid #ccd5c9; border-radius: 100px; background: transparent; color: var(--green); cursor: pointer; font-size: .63rem; font-weight: 700; }
 .mini-action:hover { background: #eef3eb; }
 .account-empty { padding: 27px 8px; color: #7b877c; font-size: .75rem; text-align: center; }
-.account-footer { display: flex; justify-content: space-between; gap: 10px; padding-top: 14px; border-top: 1px solid #e7e7de; }
+.account-footer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding-top: 14px; border-top: 1px solid #e7e7de; }
+.account-footer-left, .account-footer-right { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .account-footer .button { min-height: 40px; padding: 0 14px; font-size: .7rem; }
+.account-danger { min-height: 39px; padding: 0 8px; border: 0; background: transparent; color: #963f33; cursor: pointer; font-size: .67rem; font-weight: 700; }
+.account-danger:hover { text-decoration: underline; }
 .message-list { max-height: 340px; display: flex; flex-direction: column; gap: 9px; overflow: auto; padding: 13px 2px; }
 .message-bubble { max-width: 82%; padding: 10px 12px; border-radius: 12px; background: #eef1e9; color: #495e4d; font-size: .73rem; line-height: 1.5; }
 .message-bubble.is-mine { align-self: flex-end; border-bottom-right-radius: 3px; background: #dce9d9; }
@@ -409,6 +416,8 @@ h1 em, h2 em { color: var(--green); font-weight: 400; }
   .footer-links { flex-wrap: wrap; gap: 13px 18px; }
   .footer-bottom { gap: 9px; font-size: .57rem; }
   .modal { padding: 22px 19px; }
+  .account-footer-left, .account-footer-right { width: 100%; }
+  .account-footer-left .button, .account-footer-right .button { flex: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {
