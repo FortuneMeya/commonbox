@@ -1,0 +1,18 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const config = JSON.parse(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"));
+const migration = readFileSync(new URL("../migrations/0001_initial.sql", import.meta.url), "utf8");
+
+assert.equal(config.name, "commonbox", "Worker name must match the project");
+assert.equal(config.main, "src/worker.js", "Worker entry point must be present");
+assert.equal(config.assets?.binding, "ASSETS", "Static assets must be bound to the Worker");
+assert.equal(config.assets?.run_worker_first, true, "Security headers must pass through the Worker");
+assert.equal(config.d1_databases?.[0]?.binding, "DB", "D1 binding must be named DB");
+assert.equal(config.d1_databases?.[0]?.database_name, "commonbox-db", "D1 database name must match the setup docs");
+assert.ok(migration.includes("CREATE TABLE users"), "Initial D1 migration must create user records");
+assert.ok(migration.includes("CREATE TABLE borrow_requests"), "Initial D1 migration must create borrow requests");
+assert.equal(config.ratelimits?.length, 2, "Auth and write rate limits must both be configured");
+assert.notEqual(config.ratelimits[0].namespace_id, config.ratelimits[1].namespace_id, "Rate-limit namespaces must be distinct");
+
+console.log("Cloudflare bindings and initial schema are configured.");
