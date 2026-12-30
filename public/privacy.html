@@ -38,7 +38,13 @@
       <p>Cloudflare hosts the Worker and D1 database. Stripe handles Host Pro checkout and subscription management when billing is configured. These providers process information needed to provide the service under their own privacy terms.</p>
 
       <h2>Cookies and security</h2>
-      <p>The session cookie is required for account features. It uses `HttpOnly` and `SameSite=Lax`; production also sets `Secure`. The service applies same-origin write checks, rate limits, restrictive browser security headers, and prepared SQL statements. No online service can guarantee perfect security.</p>
+      <p>The session cookie is required for account features. It uses <code>HttpOnly</code> and <code>SameSite=Lax</code>; production also sets <code>Secure</code>. The service applies same-origin write checks, rate limits, restrictive browser security headers, and prepared SQL statements. No online service can guarantee perfect security.</p>
+
+      <h2>Database protection</h2>
+      <p>Cloudflare D1 encrypts stored database data at rest, and connections between the Worker and D1 use TLS. This is provider-managed storage protection, not end-to-end encryption: Commonbox's Worker reads the information needed to run the service, and private exchange messages are stored as readable application data. Do not use messages to share highly sensitive information.</p>
+
+      <h2>Account limitations</h2>
+      <p>Account email addresses are not verified and password recovery is not available yet. Use an email address you control and a unique password. If you lose that password, you currently cannot reset it.</p>
 
       <h2>Retention and deletion</h2>
       <p>You can delete a free account from My shelf after confirming your password. Deletion removes the account, its listings, requests, and messages. If Host Pro is active, cancel it through Manage Host Pro first; account deletion becomes available after the subscription is no longer active. Minimal payment event identifiers may remain for reliable billing processing.</p>
