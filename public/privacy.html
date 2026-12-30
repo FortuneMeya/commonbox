@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f4f2e9" />
+    <meta name="description" content="How Commonbox handles account, listing, and borrowing information." />
+    <title>Privacy — Commonbox</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/legal.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header"><a class="brand" href="/" aria-label="Commonbox home"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 36 36" focusable="false"><path d="M11.2 15.4c0-3.7 2.7-6.3 6.8-6.3 1.9 0 3.5.5 4.8 1.3l-1.8 3.1a5.5 5.5 0 0 0-2.9-.8c-1.8 0-3.1 1.1-3.1 2.8v5.1c0 1.7 1.3 2.8 3.1 2.8 1.1 0 2-.3 2.9-.8l1.8 3.1a9.2 9.2 0 0 1-4.8 1.3c-4.1 0-6.8-2.6-6.8-6.3z"/><circle cx="27.6" cy="18" r="3.2"/></svg></span><span>commonbox</span></a><a class="button button-outline legal-back" href="/">Back to the shelf <span aria-hidden="true">↗</span></a></header>
+    <main class="legal-page" id="main">
+      <p class="eyebrow">YOUR INFORMATION, WITH CARE</p>
+      <h1>Privacy, in plain language.</h1>
+      <p class="legal-updated">Last updated: December 30, 2026</p>
+      <div class="policy-note"><p><strong>Launch note.</strong> This policy describes the current product build. Before inviting the general public, the operator must add a monitored privacy contact and confirm the policy for the organization running the service.</p></div>
+
+      <h2>Information Commonbox stores</h2>
+      <ul>
+        <li>Your display name and email address when you create an account.</li>
+        <li>A salted password hash. Commonbox does not store your password in readable form.</li>
+        <li>Listings, neighborhood labels, borrow requests, and private exchange messages you create.</li>
+        <li>A session cookie that keeps you signed in. It is first-party, HTTP-only, and has a 14-day expiration.</li>
+        <li>If you subscribe to Host Pro, Stripe processes payment details. Commonbox stores Stripe customer and subscription identifiers, not your card number.</li>
+      </ul>
+
+      <h2>What other people can see</h2>
+      <p>Active listings show the item name, description, category, condition, neighborhood label, and your display name. Keep exact addresses and contact details out of public listings. Exchange messages are visible to the people in that accepted borrow request.</p>
+
+      <h2>How the service uses information</h2>
+      <p>Commonbox uses account information to sign you in, display your shelf, coordinate requests, protect the service from abuse, and manage a plan you choose. The product does not use third-party advertising trackers or sell account data.</p>
+
+      <h2>Service providers</h2>
+      <p>Cloudflare hosts the Worker and D1 database. Stripe handles Host Pro checkout and subscription management when billing is configured. These providers process information needed to provide the service under their own privacy terms.</p>
+
+      <h2>Cookies and security</h2>
+      <p>The session cookie is required for account features. It uses `HttpOnly` and `SameSite=Lax`; production also sets `Secure`. The service applies same-origin write checks, rate limits, restrictive browser security headers, and prepared SQL statements. No online service can guarantee perfect security.</p>
+
+      <h2>Retention and deletion</h2>
+      <p>You can delete a free account from My shelf after confirming your password. Deletion removes the account, its listings, requests, and messages. If Host Pro is active, cancel it through Manage Host Pro first; account deletion becomes available after the subscription is no longer active. Minimal payment event identifiers may remain for reliable billing processing.</p>
+
+      <h2>Questions</h2>
+      <p>For account data, use the account controls. Before a public beta, the operator should publish a monitored privacy and support contact on this page.</p>
+    </main>
+    <footer class="site-footer"><div class="wrap footer-bottom"><span>© 2026 Commonbox</span><span><a href="/safety.html">Safety</a> · <a href="/terms.html">Terms</a> · <a href="/">Home</a></span></div></footer>
+  </body>
+</html>
