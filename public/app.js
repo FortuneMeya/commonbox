@@ -1,0 +1,632 @@
+const state = {
+  user: null,
+  listings: [],
+  ownListings: [],
+  requests: [],
+  category: "all",
+  search: "",
+  area: "",
+  accountTab: "requests",
+  currentListing: null,
+  currentRequestId: null,
+  billingReady: false,
+  requestController: null,
+};
+
+const categoryNames = {
+  tools: "Tools",
+  outdoors: "Outdoors",
+  home: "Home",
+  hosting: "Hosting",
+  creative: "Creative",
+  other: "Other",
+};
+
+const categoryMarks = {
+  tools: "⌁",
+  outdoors: "↟",
+  home: "⌂",
+  hosting: "✳",
+  creative: "◒",
+  other: "＋",
+};
+
+const $ = (selector, parent = document) => parent.querySelector(selector);
+const $$ = (selector, parent = document) => [...parent.querySelectorAll(selector)];
+
+function makeElement(tag, className, text) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text !== undefined) element.textContent = text;
+  return element;
+}
+
+function apiError(message, status = 0) {
+  const error = new Error(message);
+  error.status = status;
+  return error;
+}
+
+async function api(path, options = {}) {
+  const headers = new Headers(options.headers || {});
+  let body;
+  if (options.body !== undefined) {
+    headers.set("Content-Type", "application/json");
+    body = JSON.stringify(options.body);
+  }
+  const response = await fetch(path, {
+    method: options.method || "GET",
+    headers,
+    body,
+    credentials: "same-origin",
+    cache: "no-store",
+    signal: options.signal,
+  });
+  let result = {};
+  if (response.status !== 204) {
+    try {
+      result = await response.json();
+    } catch {
+      throw apiError("The server returned an unexpected response.", response.status);
+    }
+  }
+  if (!response.ok) {
+    throw apiError(result.error || "That action could not be completed.", response.status);
+  }
+  return result;
+}
+
+function setMessage(element, text, isError = false) {
+  if (!element) return;
+  element.textContent = text || "";
+  if (isError) element.dataset.error = "true";
+  else delete element.dataset.error;
+}
+
+function toast(text, isError = false) {
+  const region = $("#toast-region");
+  const item = makeElement("div", "toast", text);
+  item.dataset.error = isError ? "true" : "false";
+  region.append(item);
+  window.setTimeout(() => item.remove(), 4200);
+}
+
+function initials(name) {
+  return (name || "N").trim().split(/\s+/).slice(0, 2).map((part) => part[0] || "").join("").toUpperCase() || "N";
+}
+
+function formatDate(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(date);
+}
+
+function setUser(user) {
+  state.user = user || null;
+  const signInButton = $("[data-action='auth']");
+  const accountButtons = $$('[data-action="account"]');
+  const listButtons = $$('[data-action="list"]');
+  if (signInButton) signInButton.hidden = Boolean(user);
+  accountButtons.forEach((button) => { button.hidden = !user; });
+  listButtons.forEach((button) => {
+    if (button.classList.contains("primary-nav")) return;
+    button.setAttribute("aria-label", user ? "List an item on your shelf" : "Create an account to list an item");
+  });
+  if (user) {
+    accountButtons.forEach((button) => {
+      if (button.classList.contains("nav-link")) button.textContent = `Hi, ${user.displayName.split(" ")[0]}`;
+    });
+    $("#account-summary").textContent = `${user.displayName} · ${user.plan === "pro" ? "Host Pro" : "Free shelf"}`;
+    $("#billing-note").textContent = user.plan === "pro" ? "Host Pro is active on this account." : "Checkout activates after the host configures billing.";
+  } else {
+    $("#billing-note").textContent = "Checkout activates after the host configures billing.";
+  }
+}
+
+function categoryLabel(category) {
+  return categoryNames[category] || "Other";
+}
+
+function renderListings() {
+  const grid = $("#listing-grid");
+  const empty = $("#empty-state");
+  const summary = $("#results-summary");
+  const matches = state.listings.filter((listing) => {
+    if (state.category !== "all" && listing.category !== state.category) return false;
+    if (state.area && !listing.area.toLowerCase().includes(state.area.toLowerCase())) return false;
+    if (state.search) {
+      const haystack = `${listing.title} ${listing.description} ${listing.area} ${listing.ownerName}`.toLowerCase();
+      if (!haystack.includes(state.search.toLowerCase())) return false;
+    }
+    return true;
+  });
+
+  grid.replaceChildren();
+  matches.forEach((listing) => grid.append(createListingCard(listing)));
+  grid.hidden = matches.length === 0;
+  empty.hidden = matches.length !== 0;
+  summary.textContent = matches.length === 1 ? "1 useful thing on the shelf" : `${matches.length} useful things on the shelf`;
+  const allChip = $('[data-category="all"]');
+  const count = $('[data-count="all"]');
+  if (count) count.textContent = String(state.listings.length);
+  if (allChip) allChip.setAttribute("aria-label", `Everything, ${state.listings.length} items`);
+}
+
+function createListingCard(listing) {
+  const article = makeElement("article", "listing-card");
+  const art = makeElement("div", "listing-art");
+  art.dataset.category = listing.category;
+  art.setAttribute("aria-hidden", "true");
+  art.append(makeElement("span", "listing-art-mark", categoryMarks[listing.category] || categoryMarks.other));
+
+  const content = makeElement("div", "listing-content");
+  const top = makeElement("div", "listing-card-top");
+  top.append(makeElement("span", "listing-category", categoryLabel(listing.category)));
+  top.append(makeElement("span", "listing-condition", listing.condition.replaceAll("-", " ")));
+
+  const title = makeElement("h3", "", listing.title);
+  const description = makeElement("p", "listing-description", listing.description || "A useful item, ready for a careful neighbor.");
+  const owner = makeElement("div", "listing-owner");
+  owner.append(makeElement("span", "owner-avatar", initials(listing.ownerName)));
+  owner.append(makeElement("span", "", listing.ownerName));
+  owner.append(makeElement("span", "listing-area", listing.area));
+
+  const action = makeElement("button", "listing-action", listing.ownerId === state.user?.id ? "Your listing" : "Ask to borrow");
+  action.type = "button";
+  action.dataset.action = "request";
+  action.dataset.listingId = listing.id;
+  action.disabled = listing.ownerId === state.user?.id;
+  if (action.disabled) action.title = "This is your item";
+
+  content.append(top, title, description, owner, action);
+  article.append(art, content);
+  return article;
+}
+
+async function loadListings() {
+  const grid = $("#listing-grid");
+  grid.setAttribute("aria-busy", "true");
+  $("#results-summary").textContent = "Loading the shelf…";
+  try {
+    const result = await api("/api/listings");
+    state.listings = Array.isArray(result.listings) ? result.listings : [];
+    $("#preview-note").hidden = true;
+    renderListings();
+  } catch (error) {
+    state.listings = [];
+    grid.hidden = true;
+    $("#empty-state").hidden = true;
+    $("#preview-note").hidden = false;
+    $("#results-summary").textContent = "The local shelf could not load right now.";
+  } finally {
+    grid.setAttribute("aria-busy", "false");
+  }
+}
+
+function openAuth(mode = "login", afterAuth = "") {
+  const dialog = $("#auth-dialog");
+  dialog.dataset.mode = mode;
+  dialog.dataset.afterAuth = afterAuth;
+  const isRegister = mode === "register";
+  $("#auth-title").textContent = isRegister ? "Make a little room." : "Welcome back.";
+  $("#auth-copy").textContent = isRegister ? "Create your account to borrow or lend with people nearby." : "Sign in to request an item or add something to the shelf.";
+  $("#auth-submit").textContent = isRegister ? "Create account" : "Sign in";
+  $("#auth-switch-copy").textContent = isRegister ? "Already have an account?" : "New to Commonbox?";
+  $('[data-action="toggle-auth"]').textContent = isRegister ? "Sign in" : "Create an account";
+  $("#name-field").hidden = !isRegister;
+  $("#name-field input").required = isRegister;
+  $("#auth-form [name='password']").autocomplete = isRegister ? "new-password" : "current-password";
+  $("#auth-form").reset();
+  setMessage($("#auth-message"), "");
+  dialog.showModal();
+  (isRegister ? $("#name-field input") : $("#auth-form [name='email']")).focus();
+}
+
+function openListingForm() {
+  if (!state.user) {
+    openAuth("register", "list");
+    return;
+  }
+  $("#listing-form").reset();
+  setMessage($("#listing-message"), "");
+  $("#listing-dialog").showModal();
+  $("#listing-form [name='title']").focus();
+}
+
+function openRequestForm(listingId) {
+  const listing = state.listings.find((item) => item.id === listingId);
+  if (!listing) return;
+  if (!state.user) {
+    openAuth("register", `request:${listingId}`);
+    return;
+  }
+  if (listing.ownerId === state.user.id) {
+    toast("You cannot request your own item.", true);
+    return;
+  }
+  state.currentListing = listing;
+  $("#request-item-label").textContent = `${listing.title} · ${listing.area}`;
+  $("#request-form").reset();
+  setMessage($("#request-message"), "");
+  $("#request-dialog").showModal();
+  $("#request-form textarea").focus();
+}
+
+async function refreshSession() {
+  try {
+    const result = await api("/api/me");
+    setUser(result.user);
+    state.ownListings = result.listings || [];
+    state.requests = result.requests || [];
+    state.billingReady = Boolean(result.billingReady);
+    return true;
+  } catch (error) {
+    if (error.status === 401) {
+      setUser(null);
+      state.ownListings = [];
+      state.requests = [];
+      return false;
+    }
+    return false;
+  }
+}
+
+function openAccount(tab = "requests") {
+  if (!state.user) {
+    openAuth("login", "account");
+    return;
+  }
+  state.accountTab = tab;
+  $("#account-dialog").showModal();
+  renderAccountTab();
+  refreshAccount();
+}
+
+async function refreshAccount() {
+  const panel = $("#account-panel");
+  panel.setAttribute("aria-busy", "true");
+  try {
+    await refreshSession();
+    if (!state.user) {
+      $("#account-dialog").close();
+      openAuth("login", "account");
+      return;
+    }
+    renderAccountTab();
+  } catch {
+    setMessage($("#account-message"), "Could not refresh your shelf. Try again in a moment.", true);
+  } finally {
+    panel.setAttribute("aria-busy", "false");
+  }
+}
+
+function renderAccountTab() {
+  const panel = $("#account-panel");
+  const tabs = $$('[data-account-tab]');
+  tabs.forEach((tab) => tab.setAttribute("aria-selected", String(tab.dataset.accountTab === state.accountTab)));
+  panel.replaceChildren();
+  if (state.accountTab === "listings") {
+    if (state.ownListings.length === 0) {
+      panel.append(makeElement("p", "account-empty", "Your shelf is ready for its first item."));
+      return;
+    }
+    state.ownListings.forEach((listing) => {
+      const entry = makeElement("article", "account-entry");
+      const top = makeElement("div", "account-entry-top");
+      const heading = makeElement("div");
+      heading.append(makeElement("h3", "", listing.title));
+      heading.append(makeElement("p", "", `${listing.area} · ${categoryLabel(listing.category)}`));
+      top.append(heading, makeElement("span", "entry-status", listing.state));
+      entry.append(top);
+      if (listing.state !== "archived") {
+        const actions = makeElement("div", "account-entry-actions");
+        const archive = makeElement("button", "mini-action", "Archive listing");
+        archive.type = "button";
+        archive.dataset.action = "archive-listing";
+        archive.dataset.listingId = listing.id;
+        actions.append(archive);
+        entry.append(actions);
+      }
+      panel.append(entry);
+    });
+    return;
+  }
+
+  if (state.requests.length === 0) {
+    panel.append(makeElement("p", "account-empty", "No borrow requests yet. Keep the shelf useful and check back soon."));
+    return;
+  }
+  state.requests.forEach((request) => panel.append(createRequestEntry(request)));
+}
+
+function createRequestEntry(request) {
+  const entry = makeElement("article", "account-entry");
+  const top = makeElement("div", "account-entry-top");
+  const details = makeElement("div");
+  details.append(makeElement("h3", "", request.listingTitle));
+  const otherPerson = request.isOwner ? request.borrowerName : request.ownerName;
+  details.append(makeElement("p", "", `${request.isOwner ? "Requested by" : "From"} ${otherPerson} · ${formatDate(request.createdAt)}`));
+  top.append(details, makeElement("span", "entry-status", request.status));
+  entry.append(top, makeElement("p", "", request.message));
+
+  const actions = makeElement("div", "account-entry-actions");
+  if (request.status === "pending" && request.isOwner) {
+    actions.append(makeMiniAction("Accept", "update-request", request.id, "accept"));
+    actions.append(makeMiniAction("Decline", "update-request", request.id, "decline"));
+  }
+  if (request.status === "pending" && !request.isOwner) {
+    actions.append(makeMiniAction("Cancel", "update-request", request.id, "cancel"));
+  }
+  if (request.status === "accepted") {
+    actions.append(makeMiniAction("Open messages", "open-messages", request.id));
+    if (request.isOwner) actions.append(makeMiniAction("Mark returned", "update-request", request.id, "returned"));
+  }
+  if (actions.childElementCount > 0) entry.append(actions);
+  return entry;
+}
+
+function makeMiniAction(label, action, requestId, value = "") {
+  const button = makeElement("button", "mini-action", label);
+  button.type = "button";
+  button.dataset.action = action;
+  button.dataset.requestId = requestId;
+  if (value) button.dataset.value = value;
+  return button;
+}
+
+async function updateRequest(requestId, action) {
+  try {
+    await api(`/api/requests/${encodeURIComponent(requestId)}`, { method: "PATCH", body: { action } });
+    await refreshAccount();
+    await loadListings();
+    toast(action === "accepted" ? "Request accepted. You can coordinate in messages." : "Request updated.");
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
+
+async function archiveListing(listingId) {
+  try {
+    await api(`/api/listings/${encodeURIComponent(listingId)}`, { method: "PATCH", body: { action: "archive" } });
+    await refreshAccount();
+    await loadListings();
+    toast("Listing archived.");
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
+
+async function openMessages(requestId) {
+  state.currentRequestId = requestId;
+  setMessage($("#messages-message"), "");
+  const request = state.requests.find((item) => item.id === requestId);
+  $("#messages-subtitle").textContent = request ? `${request.listingTitle} · share a public pickup spot and a clear return time.` : "Keep the exchange clear and kind.";
+  $("#messages-dialog").showModal();
+  await loadMessages();
+}
+
+async function loadMessages() {
+  if (!state.currentRequestId) return;
+  const list = $("#message-list");
+  list.replaceChildren(makeElement("p", "account-empty", "Loading messages…"));
+  try {
+    const result = await api(`/api/requests/${encodeURIComponent(state.currentRequestId)}/messages`);
+    list.replaceChildren();
+    if (!result.messages?.length) {
+      list.append(makeElement("p", "account-empty", "Start with a pickup time and a public meeting spot."));
+      return;
+    }
+    result.messages.forEach((message) => {
+      const bubble = makeElement("article", `message-bubble${message.senderId === state.user?.id ? " is-mine" : ""}`);
+      bubble.append(makeElement("span", "", message.body));
+      bubble.append(makeElement("small", "", `${message.senderName} · ${formatDate(message.createdAt)}`));
+      list.append(bubble);
+    });
+    list.scrollTop = list.scrollHeight;
+  } catch (error) {
+    list.replaceChildren(makeElement("p", "account-empty", error.message));
+  }
+}
+
+async function submitAuth(form) {
+  const mode = $("#auth-dialog").dataset.mode;
+  const values = new FormData(form);
+  const payload = { email: values.get("email"), password: values.get("password") };
+  if (mode === "register") payload.displayName = values.get("displayName");
+  const submit = $("#auth-submit");
+  submit.disabled = true;
+  setMessage($("#auth-message"), mode === "register" ? "Creating your account…" : "Signing in…");
+  try {
+    const result = await api(mode === "register" ? "/api/auth/register" : "/api/auth/login", { method: "POST", body: payload });
+    setUser(result.user);
+    state.ownListings = result.listings || [];
+    state.requests = result.requests || [];
+    $("#auth-dialog").close();
+    toast(mode === "register" ? "Your shelf is ready." : `Welcome back, ${result.user.displayName.split(" ")[0]}.`);
+    await loadListings();
+    const next = $("#auth-dialog").dataset.afterAuth;
+    if (next === "list") openListingForm();
+    else if (next === "account") openAccount("requests");
+    else if (next.startsWith("request:")) openRequestForm(next.slice(8));
+  } catch (error) {
+    setMessage($("#auth-message"), error.message, true);
+  } finally {
+    submit.disabled = false;
+  }
+}
+
+async function submitListing(form) {
+  const submit = form.querySelector('[type="submit"]');
+  const values = new FormData(form);
+  const body = Object.fromEntries(values.entries());
+  submit.disabled = true;
+  setMessage($("#listing-message"), "Adding your item…");
+  try {
+    await api("/api/listings", { method: "POST", body });
+    $("#listing-dialog").close();
+    await loadListings();
+    await refreshSession();
+    toast("Your item is on the shelf.");
+  } catch (error) {
+    setMessage($("#listing-message"), error.message, true);
+  } finally {
+    submit.disabled = false;
+  }
+}
+
+async function submitRequest(form) {
+  if (!state.currentListing) return;
+  const submit = form.querySelector('[type="submit"]');
+  const values = new FormData(form);
+  submit.disabled = true;
+  setMessage($("#request-message"), "Sending your request…");
+  try {
+    await api("/api/requests", { method: "POST", body: { listingId: state.currentListing.id, message: values.get("message") } });
+    $("#request-dialog").close();
+    await refreshSession();
+    toast("Request sent. The owner can reply in My shelf.");
+  } catch (error) {
+    setMessage($("#request-message"), error.message, true);
+  } finally {
+    submit.disabled = false;
+  }
+}
+
+async function submitMessage(form) {
+  if (!state.currentRequestId) return;
+  const values = new FormData(form);
+  const submit = form.querySelector('[type="submit"]');
+  submit.disabled = true;
+  try {
+    await api(`/api/requests/${encodeURIComponent(state.currentRequestId)}/messages`, { method: "POST", body: { message: values.get("message") } });
+    form.reset();
+    await loadMessages();
+  } catch (error) {
+    setMessage($("#messages-message"), error.message, true);
+  } finally {
+    submit.disabled = false;
+  }
+}
+
+async function upgradePlan() {
+  if (!state.user) {
+    openAuth("register", "upgrade");
+    return;
+  }
+  if (!state.billingReady) {
+    toast("Host Pro checkout is being prepared. No payment will be taken yet.");
+    return;
+  }
+  try {
+    const result = await api("/api/billing/checkout", { method: "POST" });
+    const checkout = new URL(result.url);
+    if (checkout.protocol !== "https:" || checkout.hostname !== "checkout.stripe.com") throw apiError("The checkout destination could not be verified.");
+    window.location.assign(checkout.href);
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
+
+async function logout() {
+  try {
+    await api("/api/auth/logout", { method: "POST", body: {} });
+  } catch {
+    // The local UI still clears if the session has already expired.
+  }
+  setUser(null);
+  state.ownListings = [];
+  state.requests = [];
+  $("#account-dialog").close();
+  await loadListings();
+  toast("Signed out.");
+}
+
+function resetFilters() {
+  state.category = "all";
+  state.search = "";
+  state.area = "";
+  $("#search-input").value = "";
+  $("#area-input").value = "";
+  $$('button[data-category]').forEach((button) => {
+    const active = button.dataset.category === "all";
+    button.classList.toggle("is-active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+  renderListings();
+}
+
+document.addEventListener("click", async (event) => {
+  const categoryButton = event.target.closest("button[data-category]");
+  if (categoryButton) {
+    state.category = categoryButton.dataset.category;
+    $$('button[data-category]').forEach((button) => {
+      const active = button === categoryButton;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", String(active));
+    });
+    renderListings();
+    return;
+  }
+
+  const tab = event.target.closest("[data-account-tab]");
+  if (tab) {
+    state.accountTab = tab.dataset.accountTab;
+    renderAccountTab();
+    return;
+  }
+
+  const button = event.target.closest("[data-action]");
+  if (!button) return;
+  const action = button.dataset.action;
+  if (action === "auth") openAuth(button.dataset.authMode || "login");
+  else if (action === "toggle-auth") openAuth($("#auth-dialog").dataset.mode === "register" ? "login" : "register", $("#auth-dialog").dataset.afterAuth || "");
+  else if (action === "list") openListingForm();
+  else if (action === "account") openAccount();
+  else if (action === "close-dialog") button.closest("dialog")?.close();
+  else if (action === "request") openRequestForm(button.dataset.listingId);
+  else if (action === "reset-filters") resetFilters();
+  else if (action === "logout") await logout();
+  else if (action === "update-request") await updateRequest(button.dataset.requestId, button.dataset.value);
+  else if (action === "archive-listing") await archiveListing(button.dataset.listingId);
+  else if (action === "open-messages") await openMessages(button.dataset.requestId);
+  else if (action === "upgrade") await upgradePlan();
+  else if (action === "menu") {
+    const nav = $("#primary-nav");
+    const isOpen = nav.classList.toggle("is-open");
+    button.setAttribute("aria-expanded", String(isOpen));
+  }
+});
+
+$("#search-input").addEventListener("input", (event) => {
+  state.search = event.currentTarget.value.trim();
+  renderListings();
+});
+
+$("#area-input").addEventListener("input", (event) => {
+  state.area = event.currentTarget.value.trim();
+  renderListings();
+});
+
+$("#auth-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  await submitAuth(event.currentTarget);
+});
+
+$("#listing-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  await submitListing(event.currentTarget);
+});
+
+$("#request-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  await submitRequest(event.currentTarget);
+});
+
+$("#message-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  await submitMessage(event.currentTarget);
+});
+
+$("#year").textContent = String(new Date().getFullYear());
+await Promise.all([loadListings(), refreshSession()]);
