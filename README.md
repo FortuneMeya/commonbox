@@ -35,11 +35,11 @@ Local D1 data is created by Wrangler in `.wrangler/` and is ignored by Git. The 
 
 ## Cloud deployment
 
-1. Create a Cloudflare D1 database named `commonbox-db` and replace the local placeholder ID in `wrangler.jsonc` with the real database ID.
-2. Apply schema changes with `npm run db:remote` before deploying a release that uses them.
-3. Add `ADMIN_EMAILS` and the billing secrets described in `.dev.vars.example` with `wrangler secret put`.
-4. Add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` to the GitHub repository Actions secrets.
-5. Add the Worker and D1 resources to the same Cloudflare account, then deploy with `npm run deploy` or push to `main` after configuring the workflow.
+1. Create a Cloudflare D1 database named `commonbox-db` and set its database ID in `wrangler.jsonc`.
+2. Create the `app` Worker in the same account and enable its `workers.dev` route. With the `commonbox.workers.dev` account subdomain, the public URL is `https://app.commonbox.workers.dev`.
+3. Add `ADMIN_EMAILS` and any billing secrets described in `.dev.vars.example` as Worker secrets.
+4. Add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` to the GitHub repository Actions secrets. Scope the token to the `app` Worker and `commonbox-db` D1 database.
+5. Push to `main`. GitHub Actions runs checks, applies pending remote D1 migrations, and deploys the Worker and static assets.
 
 The database ID is an environment-specific resource identifier, not a secret. API keys and webhook secrets belong in Cloudflare Worker secrets or GitHub Actions secrets, never in tracked files.
 
