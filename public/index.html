@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f4f2e9" />
+    <meta name="description" content="Borrow useful things from people nearby. Commonbox makes local lending simple, private, and easy to return." />
+    <meta property="og:title" content="Commonbox — Borrow good things nearby" />
+    <meta property="og:description" content="A local lending shelf for the useful things that sit idle most of the year." />
+    <meta property="og:type" content="website" />
+    <title>Commonbox — Borrow good things nearby</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/styles.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+      <a class="brand" href="#top" aria-label="Commonbox home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 36 36" focusable="false"><path d="M11.2 15.4c0-3.7 2.7-6.3 6.8-6.3 1.9 0 3.5.5 4.8 1.3l-1.8 3.1a5.5 5.5 0 0 0-2.9-.8c-1.8 0-3.1 1.1-3.1 2.8v5.1c0 1.7 1.3 2.8 3.1 2.8 1.1 0 2-.3 2.9-.8l1.8 3.1a9.2 9.2 0 0 1-4.8 1.3c-4.1 0-6.8-2.6-6.8-6.3z"/><circle cx="27.6" cy="18" r="3.2"/></svg>
+        </span>
+        <span>commonbox</span>
+      </a>
+      <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="primary-nav" data-action="menu">Menu</button>
+      <nav class="primary-nav" id="primary-nav" aria-label="Primary navigation">
+        <a href="#shelf">Explore</a>
+        <a href="#how-it-works">How it works</a>
+        <a href="#safety">Safety</a>
+        <button class="nav-link" type="button" data-action="account" hidden>My shelf</button>
+        <button class="button button-small button-outline" type="button" data-action="auth" data-auth-mode="login">Sign in</button>
+        <button class="button button-small button-primary" type="button" data-action="list">List an item</button>
+      </nav>
+    </header>
+
+    <main id="main">
+      <section class="hero wrap" id="top" aria-labelledby="hero-title">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="eyebrow-dot"></span> A better way to get the thing</p>
+          <h1 id="hero-title">Your neighborhood has <em>what you need.</em></h1>
+          <p class="hero-lede">Borrow the drill. Lend the folding table. Keep good gear moving between people who live close by.</p>
+          <div class="hero-actions">
+            <a class="button button-primary button-large" href="#shelf">Explore the shelf <span aria-hidden="true">↗</span></a>
+            <a class="text-link" href="#how-it-works">See how it works <span aria-hidden="true">↓</span></a>
+          </div>
+          <div class="hero-proof" aria-label="Designed for thoughtful local lending">
+            <span class="proof-icon" aria-hidden="true">✳</span>
+            <span><strong>Start with what is already here.</strong><br />No shopping cart, no new closet clutter.</span>
+          </div>
+        </div>
+        <div class="hero-art" aria-label="Illustration of neighbors sharing a cordless drill, folding chairs, and a carpet cleaner">
+          <div class="art-orbit orbit-one"></div>
+          <div class="art-orbit orbit-two"></div>
+          <div class="hero-note note-top"><span class="note-dot dot-yellow"></span> The good stuff gets around</div>
+          <div class="showcase-card showcase-main">
+            <div class="showcase-topline"><span class="status-pill"><i></i> Around your block</span><span class="sparkle" aria-hidden="true">✳</span></div>
+            <div class="showcase-object object-drill" aria-hidden="true"><span class="drill-grip"></span><span class="drill-handle"></span><span class="drill-bit"></span></div>
+            <div class="showcase-info"><div><span class="mini-label">TOOLS · GOOD CONDITION</span><h2>Weekend drill kit</h2><p>Jordan · 0.4 mi away</p></div><span class="round-arrow" aria-hidden="true">↗</span></div>
+          </div>
+          <div class="showcase-card showcase-small small-left"><div class="object-chair" aria-hidden="true"><span></span><i></i></div><div><span class="mini-label">OUTDOORS</span><strong>Two camp chairs</strong></div></div>
+          <div class="showcase-card showcase-small small-right"><div class="tiny-avatars" aria-hidden="true"><span>J</span><span>M</span><span>+</span></div><div><span class="mini-label">LOCAL BY DESIGN</span><strong>Keep it in the circle</strong></div></div>
+          <div class="hero-note note-bottom"><span class="note-dot dot-green"></span> Lend it when you can</div>
+        </div>
+        <div class="hero-scroll" aria-hidden="true"><span>SCROLL A LITTLE</span><i></i></div>
+      </section>
+
+      <section class="ticker" aria-label="Commonbox principles">
+        <div class="ticker-track"><span>Borrow locally</span><i>✳</i><span>Use what is here</span><i>✳</i><span>Return with care</span><i>✳</i><span>Borrow locally</span><i>✳</i><span>Use what is here</span><i>✳</i><span>Return with care</span><i>✳</i></div>
+      </section>
+
+      <section class="shelf-section wrap section-pad" id="shelf" aria-labelledby="shelf-title">
+        <div class="section-heading shelf-heading">
+          <div><p class="eyebrow">THE NEIGHBORHOOD SHELF</p><h2 id="shelf-title">Good things, <em>close by.</em></h2><p class="section-lede">Find a useful item for the weekend, a project, or that one job you do once a year.</p></div>
+          <button class="button button-outline" type="button" data-action="list">Put something on the shelf <span aria-hidden="true">↗</span></button>
+        </div>
+        <div class="shelf-toolbar">
+          <label class="search-field"><span class="search-icon" aria-hidden="true">⌕</span><span class="sr-only">Search items</span><input id="search-input" type="search" name="q" placeholder="Try “camping”, “drill”, or “party”" autocomplete="off" maxlength="80" /></label>
+          <label class="area-field"><span aria-hidden="true">⌖</span><span class="sr-only">Filter by neighborhood</span><input id="area-input" type="search" name="area" placeholder="Neighborhood" autocomplete="off" maxlength="40" /></label>
+        </div>
+        <div class="category-row" role="group" aria-label="Filter by category">
+          <button class="category-chip is-active" type="button" data-category="all" aria-pressed="true">Everything <span data-count="all">—</span></button>
+          <button class="category-chip" type="button" data-category="tools" aria-pressed="false">Tools</button>
+          <button class="category-chip" type="button" data-category="outdoors" aria-pressed="false">Outdoors</button>
+          <button class="category-chip" type="button" data-category="home" aria-pressed="false">Home</button>
+          <button class="category-chip" type="button" data-category="hosting" aria-pressed="false">Hosting</button>
+          <button class="category-chip" type="button" data-category="creative" aria-pressed="false">Creative</button>
+          <button class="category-chip" type="button" data-category="other" aria-pressed="false">Other</button>
+        </div>
+        <div class="results-meta"><p id="results-summary" aria-live="polite">Loading the shelf…</p><button class="reset-link" type="button" data-action="reset-filters">Reset filters</button></div>
+        <div class="listing-grid" id="listing-grid" aria-live="polite" aria-busy="true"></div>
+        <div class="empty-state" id="empty-state" hidden><div class="empty-illustration" aria-hidden="true">✳</div><h3>No items found yet</h3><p>Try a different search, or be the first to add something useful near you.</p><button class="button button-primary" type="button" data-action="list">List your first item</button></div>
+        <p class="preview-note" id="preview-note" hidden>You're seeing a preview. Items will appear here once your local shelf is set up.</p>
+      </section>
+
+      <section class="how-section section-pad" id="how-it-works" aria-labelledby="how-title">
+        <div class="wrap">
+          <div class="section-heading how-heading"><div><p class="eyebrow">SIMPLE ON PURPOSE</p><h2 id="how-title">A small ask. <em>A useful return.</em></h2></div><p class="section-lede">Commonbox gives neighbors a clear place to find, request, and return everyday gear.</p></div>
+          <div class="steps-grid">
+            <article class="step-card"><span class="step-number">01</span><div class="step-graphic graphic-find" aria-hidden="true"><span class="graphic-circle"></span><span class="graphic-line line-a"></span><span class="graphic-line line-b"></span><span class="graphic-star">✳</span></div><h3>Find your thing</h3><p>Search by item and neighborhood. See the basics before you ask.</p></article>
+            <article class="step-card"><span class="step-number">02</span><div class="step-graphic graphic-ask" aria-hidden="true"><span class="bubble bubble-one">Hey, could I borrow it?</span><span class="bubble bubble-two">Sure, let's figure it out.</span></div><h3>Make a clear request</h3><p>Tell the owner what you need it for and when you hope to use it.</p></article>
+            <article class="step-card"><span class="step-number">03</span><div class="step-graphic graphic-return" aria-hidden="true"><span class="return-box"></span><span class="return-arrow">↗</span><span class="return-spark">✳</span></div><h3>Return the favor</h3><p>Agree on a safe public pickup, take care of the item, and close the loop.</p></article>
+          </div>
+        </div>
+      </section>
+
+      <section class="safety-section wrap section-pad" id="safety" aria-labelledby="safety-title">
+        <div class="safety-card">
+          <div class="safety-copy"><p class="eyebrow">BUILT FOR REAL NEIGHBORS</p><h2 id="safety-title">Trust should be <em>part of the design.</em></h2><p class="section-lede">A listing is useful. A thoughtful exchange is what makes the shelf work.</p><ul class="safety-list"><li><span>✓</span><div><strong>Keep your address private</strong><p>Public listings show a neighborhood only. Choose a pickup spot together after a request.</p></div></li><li><span>✓</span><div><strong>Keep the conversation in the request</strong><p>Both sides can coordinate in one place without publishing personal contact details.</p></div></li><li><span>✓</span><div><strong>Know where a request stands</strong><p>Every request has a clear pending, accepted, declined, or returned status.</p></div></li></ul><a class="text-link" href="/safety.html">Read our exchange guide <span aria-hidden="true">↗</span></a></div>
+          <div class="safety-visual" aria-hidden="true"><div class="safety-sun"></div><div class="safety-arch"><div class="safety-key">⌁</div></div><div class="safety-quote"><span>KEEP IT</span><strong>close.<br/>clear.<br/>kind.</strong></div><div class="safety-sticker">a little<br/>more shared<br/><span>✳</span></div></div>
+        </div>
+      </section>
+
+      <section class="pricing-section section-pad" id="pricing" aria-labelledby="pricing-title">
+        <div class="wrap pricing-wrap">
+          <div class="pricing-copy"><p class="eyebrow">A SHELF THAT GROWS WITH YOU</p><h2 id="pricing-title">Start free.<br/><em>Host the good stuff.</em></h2><p class="section-lede">A neighborhood shelf should be useful before it costs anything. Host Pro is for the people keeping a bigger collection moving.</p><div class="price-switch-note"><span class="price-dot"></span> No charge until you choose Host Pro</div></div>
+          <div class="plan-card">
+            <div class="plan-top"><div><p class="mini-label">FOR PERSONAL SHELVES</p><h3>Free</h3></div><span class="plan-badge">A good place to start</span></div>
+            <p class="plan-price">$0 <span>/ forever</span></p>
+            <ul><li>Up to 5 active listings</li><li>Borrow requests and private messages</li><li>Neighborhood-only public location</li></ul>
+            <button class="button button-outline plan-button" type="button" data-action="list">Start a free shelf</button>
+            <div class="plan-divider"></div>
+            <div class="plan-top"><div><p class="mini-label">FOR THE LOCAL HOST</p><h3>Host Pro</h3></div><span class="pro-star" aria-hidden="true">✳</span></div>
+            <p class="plan-price">$8 <span>/ month</span></p>
+            <ul><li>Unlimited active listings</li><li>Borrow activity summary</li><li>Support the local shelf</li></ul>
+            <button class="button button-primary plan-button" type="button" data-action="upgrade">Become a Host Pro <span aria-hidden="true">↗</span></button>
+            <p class="billing-note" id="billing-note">Checkout activates after the host configures billing.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="final-cta wrap" aria-labelledby="cta-title"><div><p class="eyebrow">THE NEXT TIME YOU NEED A THING</p><h2 id="cta-title">See what your neighbors <em>already have.</em></h2></div><a class="button button-light button-large" href="#shelf">Explore the shelf <span aria-hidden="true">↗</span></a></section>
+    </main>
+
+    <footer class="site-footer"><div class="wrap footer-main"><a class="brand footer-brand" href="#top"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 36 36" focusable="false"><path d="M11.2 15.4c0-3.7 2.7-6.3 6.8-6.3 1.9 0 3.5.5 4.8 1.3l-1.8 3.1a5.5 5.5 0 0 0-2.9-.8c-1.8 0-3.1 1.1-3.1 2.8v5.1c0 1.7 1.3 2.8 3.1 2.8 1.1 0 2-.3 2.9-.8l1.8 3.1a9.2 9.2 0 0 1-4.8 1.3c-4.1 0-6.8-2.6-6.8-6.3z"/><circle cx="27.6" cy="18" r="3.2"/></svg></span><span>commonbox</span></a><p>Useful things travel farther when we share them.</p><div class="footer-links"><a href="/safety.html">Safety guide</a><a href="/privacy.html">Privacy</a><a href="/terms.html">Terms</a><button class="footer-link-button" type="button" data-action="account">My shelf</button></div></div><div class="wrap footer-bottom"><span>© <span id="year">2026</span> Commonbox</span><span>Made for the things we only need sometimes.</span></div></footer>
+
+    <dialog class="modal" id="auth-dialog" aria-labelledby="auth-title"><div class="modal-head"><div><p class="eyebrow" id="auth-eyebrow">YOUR LOCAL SHELF</p><h2 id="auth-title">Welcome back.</h2></div><button class="icon-button" type="button" data-action="close-dialog" aria-label="Close">×</button></div><p class="modal-copy" id="auth-copy">Sign in to request an item or add something to the shelf.</p><form id="auth-form" class="form-stack"><label class="form-field" id="name-field" hidden><span>Your name</span><input name="displayName" autocomplete="name" minlength="2" maxlength="40" /></label><label class="form-field"><span>Email</span><input name="email" type="email" autocomplete="email" required maxlength="254" /></label><label class="form-field"><span>Password</span><input name="password" type="password" autocomplete="current-password" required minlength="12" maxlength="128" /><small>Use at least 12 characters.</small></label><button class="button button-primary button-full" type="submit" id="auth-submit">Sign in</button></form><p class="modal-switch"><span id="auth-switch-copy">New to Commonbox?</span> <button type="button" class="inline-button" data-action="toggle-auth">Create an account</button></p><p class="form-message" id="auth-message" role="status" aria-live="polite"></p></dialog>
+
+    <dialog class="modal" id="listing-dialog" aria-labelledby="listing-title"><div class="modal-head"><div><p class="eyebrow">ADD TO THE SHELF</p><h2 id="listing-title">What can you lend?</h2></div><button class="icon-button" type="button" data-action="close-dialog" aria-label="Close">×</button></div><p class="modal-copy">Keep the pickup area general. Never add your home address to a public listing.</p><form id="listing-form" class="form-stack"><label class="form-field"><span>Item name</span><input name="title" required minlength="3" maxlength="80" placeholder="Cordless drill kit" /></label><label class="form-field"><span>Category</span><select name="category" required><option value="tools">Tools</option><option value="outdoors">Outdoors</option><option value="home">Home</option><option value="hosting">Hosting</option><option value="creative">Creative</option><option value="other">Other</option></select></label><label class="form-field"><span>Condition</span><select name="condition" required><option value="great">Great</option><option value="good">Good</option><option value="well-loved">Well-loved</option></select></label><label class="form-field"><span>Neighborhood</span><input name="area" required minlength="2" maxlength="40" placeholder="e.g. North Park" /></label><label class="form-field"><span>Details</span><textarea name="description" rows="3" maxlength="500" placeholder="What should someone know before borrowing it?"></textarea></label><button class="button button-primary button-full" type="submit">Add to the shelf</button></form><p class="form-message" id="listing-message" role="status" aria-live="polite"></p></dialog>
+
+    <dialog class="modal" id="request-dialog" aria-labelledby="request-title"><div class="modal-head"><div><p class="eyebrow">BORROW WITH CARE</p><h2 id="request-title">Ask to borrow</h2></div><button class="icon-button" type="button" data-action="close-dialog" aria-label="Close">×</button></div><p class="modal-copy" id="request-item-label"></p><form id="request-form" class="form-stack"><label class="form-field"><span>Your note to the owner</span><textarea name="message" rows="4" required minlength="10" maxlength="800" placeholder="What do you need it for, and when can you return it?"></textarea></label><small class="form-hint">If accepted, choose a well-lit public pickup spot together.</small><button class="button button-primary button-full" type="submit">Send borrow request</button></form><p class="form-message" id="request-message" role="status" aria-live="polite"></p></dialog>
+
+    <dialog class="modal modal-wide" id="account-dialog" aria-labelledby="account-title"><div class="modal-head"><div><p class="eyebrow">YOUR COMMONBOX</p><h2 id="account-title">My shelf</h2></div><button class="icon-button" type="button" data-action="close-dialog" aria-label="Close">×</button></div><p class="modal-copy" id="account-summary"></p><div class="account-tabs" role="tablist" aria-label="Your activity"><button role="tab" type="button" aria-selected="true" data-account-tab="requests">Requests</button><button role="tab" type="button" aria-selected="false" data-account-tab="listings">My listings</button></div><section id="account-panel" role="tabpanel" aria-live="polite"></section><div class="account-footer"><button class="button button-outline" type="button" data-action="logout">Sign out</button><button class="button button-primary" type="button" data-action="list">List an item</button></div><p class="form-message" id="account-message" role="status" aria-live="polite"></p></dialog>
+
+    <dialog class="modal modal-wide" id="messages-dialog" aria-labelledby="messages-title"><div class="modal-head"><div><p class="eyebrow">PRIVATE EXCHANGE</p><h2 id="messages-title">Coordinate the handoff</h2></div><button class="icon-button" type="button" data-action="close-dialog" aria-label="Close">×</button></div><p class="modal-copy" id="messages-subtitle"></p><div class="message-list" id="message-list" aria-live="polite"></div><form class="message-form" id="message-form"><label class="sr-only" for="message-input">Your message</label><textarea id="message-input" name="message" rows="2" maxlength="1000" required placeholder="Keep it kind and specific…"></textarea><button class="button button-primary" type="submit">Send</button></form><p class="form-message" id="messages-message" role="status" aria-live="polite"></p></dialog>
+
+    <div class="toast-region" id="toast-region" role="status" aria-live="polite"></div>
+  </body>
+</html>
