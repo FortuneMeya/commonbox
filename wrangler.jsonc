@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "commonbox",
+  "name": "app",
   "main": "src/worker.js",
   "compatibility_date": "2026-12-30",
   "workers_dev": true,
@@ -13,7 +13,7 @@
     {
       "binding": "DB",
       "database_name": "commonbox-db",
-      "database_id": "00000000-0000-4000-8000-000000000000",
+      "database_id": "89d5b26f-881c-48a0-9ab5-8142fafee8b5",
       "migrations_dir": "./migrations"
     }
   ],
