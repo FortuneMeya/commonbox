@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 const config = JSON.parse(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"));
 const migration = readFileSync(new URL("../migrations/0001_initial.sql", import.meta.url), "utf8");
 
-assert.equal(config.name, "commonbox", "Worker name must match the project");
+assert.equal(config.name, "app", "Worker name must match the public app address");
 assert.equal(config.main, "src/worker.js", "Worker entry point must be present");
 assert.equal(config.assets?.binding, "ASSETS", "Static assets must be bound to the Worker");
 assert.equal(config.assets?.run_worker_first, true, "Security headers must pass through the Worker");
