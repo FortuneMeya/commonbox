@@ -1,0 +1,7 @@
+# Optional billing configuration. Keep real values in Cloudflare Worker secrets.
+STRIPE_SECRET_KEY=sk_test_replace_before_use
+STRIPE_PRICE_ID=price_replace_before_use
+STRIPE_WEBHOOK_SECRET=whsec_replace_before_use
+
+# Comma-separated operator account emails. Replace this example locally.
+ADMIN_EMAILS=operator@example.com
