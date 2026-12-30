@@ -9,12 +9,11 @@
     "deploy": "wrangler deploy",
     "db:local": "wrangler d1 migrations apply commonbox-db --local",
     "db:remote": "wrangler d1 migrations apply commonbox-db --remote",
-    "check": "node --check src/worker.js && node --check public/app.js",
-    "test": "node --test",
-    "format:check": "node scripts/format-check.mjs"
+    "check": "node --check src/worker.js && node --check public/app.js && node scripts/check-config.mjs",
+    "test": "node --test"
   },
   "devDependencies": {
-    "wrangler": "^4.81.0"
+    "wrangler": "4.81.0"
   },
   "engines": {
     "node": ">=22.0.0"
