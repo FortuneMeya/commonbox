@@ -2,10 +2,12 @@
 
 ## Cloud and reliability
 
-- [ ] Create the production D1 database and replace the placeholder ID in `wrangler.jsonc`.
+- [x] Create the production D1 database and set its ID in `wrangler.jsonc`.
+- [x] Create the `app` Worker and set the account subdomain to `commonbox.workers.dev`.
 - [ ] Apply reviewed migrations with `npm run db:remote` and confirm the migration list.
 - [ ] Configure `ADMIN_EMAILS` with the operator account that will review listing reports.
-- [ ] Add the least-privilege Cloudflare deploy token and account ID to GitHub Actions secrets.
+- [ ] Add a Worker-scoped deploy token and the account ID to GitHub Actions secrets.
+- [ ] Deploy Commonbox and verify the public URL, auth, cookies, headers, and API health.
 - [ ] Attach a production domain and verify HTTPS, HSTS, cookies, redirects, and the CSP.
 - [ ] Configure D1 backups or exports and perform a restore drill.
 - [ ] Configure Cloudflare observability and an alert path for Worker errors and repeated 429s.
