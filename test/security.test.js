@@ -21,6 +21,13 @@ test("public listing text rejects common contact and address patterns", () => {
   assert.equal(internals.containsPrivateDetails("Two folding chairs, good condition"), false);
 });
 
+test("public display names reject contact details and street addresses", () => {
+  assert.equal(internals.isSafePublicDisplayName("Jamie Rivera"), true);
+  assert.equal(internals.isSafePublicDisplayName("person@example.com"), false);
+  assert.equal(internals.isSafePublicDisplayName("555-123-4567"), false);
+  assert.equal(internals.isSafePublicDisplayName("123 Main Street"), false);
+});
+
 test("constant-time comparison only accepts identical strings", () => {
   assert.equal(internals.safeEqual("same-value", "same-value"), true);
   assert.equal(internals.safeEqual("same-value", "different"), false);
