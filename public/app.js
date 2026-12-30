@@ -3,6 +3,7 @@ const state = {
   listings: [],
   ownListings: [],
   requests: [],
+  reports: [],
   category: "all",
   search: "",
   area: "",
@@ -107,8 +108,12 @@ function setUser(user) {
   const signInButton = $("[data-action='auth']");
   const accountButtons = $$('[data-action="account"]');
   const listButtons = $$('[data-action="list"]');
+  const billingButton = $("#manage-billing");
+  const adminTab = $("#admin-tab");
   if (signInButton) signInButton.hidden = Boolean(user);
   accountButtons.forEach((button) => { button.hidden = !user; });
+  if (billingButton) billingButton.hidden = !user || user.plan !== "pro";
+  if (adminTab) adminTab.hidden = !user?.isAdmin;
   listButtons.forEach((button) => {
     if (button.classList.contains("primary-nav")) return;
     button.setAttribute("aria-label", user ? "List an item on your shelf" : "Create an account to list an item");
@@ -118,7 +123,10 @@ function setUser(user) {
       if (button.classList.contains("nav-link")) button.textContent = `Hi, ${user.displayName.split(" ")[0]}`;
     });
     $("#account-summary").textContent = `${user.displayName} · ${user.plan === "pro" ? "Host Pro" : "Free shelf"}`;
-    $("#billing-note").textContent = user.plan === "pro" ? "Host Pro is active on this account." : "Checkout activates after the host configures billing.";
+    $("#billing-note").textContent = user.plan === "pro"
+      ? "Host Pro is active on this account. Manage or cancel it from My shelf."
+      : state.billingReady ? "Secure monthly checkout · $8/month."
+        : "Checkout activates after the host configures billing.";
   } else {
     $("#billing-note").textContent = "Checkout activates after the host configures billing.";
   }
@@ -180,6 +188,13 @@ function createListingCard(listing) {
   if (action.disabled) action.title = "This is your item";
 
   content.append(top, title, description, owner, action);
+  if (!action.disabled) {
+    const report = makeElement("button", "report-action", "Report this listing");
+    report.type = "button";
+    report.dataset.action = "report";
+    report.dataset.listingId = listing.id;
+    content.append(report);
+  }
   article.append(art, content);
   return article;
 }
@@ -253,13 +268,31 @@ function openRequestForm(listingId) {
   $("#request-form textarea").focus();
 }
 
+function openReportForm(listingId) {
+  const listing = state.listings.find((item) => item.id === listingId);
+  if (!listing) return;
+  if (!state.user) {
+    openAuth("login", `report:${listingId}`);
+    return;
+  }
+  if (listing.ownerId === state.user.id) {
+    toast("You cannot report your own listing.", true);
+    return;
+  }
+  state.currentListing = listing;
+  $("#report-item-label").textContent = `${listing.title} · ${listing.area}`;
+  $("#report-form").reset();
+  setMessage($("#report-message"), "");
+  $("#report-dialog").showModal();
+}
+
 async function refreshSession() {
   try {
     const result = await api("/api/me");
+    state.billingReady = Boolean(result.billingReady);
     setUser(result.user);
     state.ownListings = result.listings || [];
     state.requests = result.requests || [];
-    state.billingReady = Boolean(result.billingReady);
     return true;
   } catch (error) {
     if (error.status === 401) {
@@ -306,6 +339,18 @@ function renderAccountTab() {
   const tabs = $$('[data-account-tab]');
   tabs.forEach((tab) => tab.setAttribute("aria-selected", String(tab.dataset.accountTab === state.accountTab)));
   panel.replaceChildren();
+  if (state.accountTab === "reports") {
+    if (!state.user?.isAdmin) {
+      panel.append(makeElement("p", "account-empty", "Operator access is required to review reports."));
+      return;
+    }
+    if (state.reports.length === 0) {
+      panel.append(makeElement("p", "account-empty", "No open reports. The shelf is clear."));
+      return;
+    }
+    state.reports.forEach((report) => panel.append(createAdminReportEntry(report)));
+    return;
+  }
   if (state.accountTab === "listings") {
     if (state.ownListings.length === 0) {
       panel.append(makeElement("p", "account-empty", "Your shelf is ready for its first item."));
@@ -338,6 +383,22 @@ function renderAccountTab() {
     return;
   }
   state.requests.forEach((request) => panel.append(createRequestEntry(request)));
+}
+
+function createAdminReportEntry(report) {
+  const entry = makeElement("article", "account-entry");
+  const top = makeElement("div", "account-entry-top");
+  const details = makeElement("div");
+  details.append(makeElement("h3", "", report.listingTitle));
+  details.append(makeElement("p", "", `${report.reason} · reported by ${report.reporterName} · ${formatDate(report.createdAt)}`));
+  top.append(details, makeElement("span", "entry-status", report.listingState));
+  entry.append(top);
+  if (report.details) entry.append(makeElement("p", "", report.details));
+  const actions = makeElement("div", "account-entry-actions");
+  actions.append(makeMiniAction("Resolve report", "update-report", report.id, "resolve"));
+  actions.append(makeMiniAction("Hide listing", "update-report", report.id, "hide"));
+  entry.append(actions);
+  return entry;
 }
 
 function createRequestEntry(request) {
@@ -397,6 +458,32 @@ async function archiveListing(listingId) {
   }
 }
 
+async function loadAdminReports() {
+  if (!state.user?.isAdmin) return;
+  const panel = $("#account-panel");
+  panel.setAttribute("aria-busy", "true");
+  try {
+    const result = await api("/api/admin/reports");
+    state.reports = result.reports || [];
+    renderAccountTab();
+  } catch (error) {
+    setMessage($("#account-message"), error.message, true);
+  } finally {
+    panel.setAttribute("aria-busy", "false");
+  }
+}
+
+async function updateAdminReport(reportId, action) {
+  try {
+    await api(`/api/admin/reports/${encodeURIComponent(reportId)}`, { method: "PATCH", body: { action } });
+    await loadAdminReports();
+    if (action === "hide") await loadListings();
+    toast(action === "hide" ? "Listing hidden and report resolved." : "Report resolved.");
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
+
 async function openMessages(requestId) {
   state.currentRequestId = requestId;
   setMessage($("#messages-message"), "");
@@ -439,10 +526,10 @@ async function submitAuth(form) {
   setMessage($("#auth-message"), mode === "register" ? "Creating your account…" : "Signing in…");
   try {
     const result = await api(mode === "register" ? "/api/auth/register" : "/api/auth/login", { method: "POST", body: payload });
+    state.billingReady = Boolean(result.billingReady);
     setUser(result.user);
     state.ownListings = result.listings || [];
     state.requests = result.requests || [];
-    state.billingReady = Boolean(result.billingReady);
     $("#auth-dialog").close();
     toast(mode === "register" ? "Your shelf is ready." : `Welcome back, ${result.user.displayName.split(" ")[0]}.`);
     await loadListings();
@@ -450,6 +537,7 @@ async function submitAuth(form) {
     if (next === "list") openListingForm();
     else if (next === "account") openAccount("requests");
     else if (next === "upgrade") await upgradePlan();
+    else if (next.startsWith("report:")) openReportForm(next.slice(7));
     else if (next.startsWith("request:")) openRequestForm(next.slice(8));
   } catch (error) {
     setMessage($("#auth-message"), error.message, true);
@@ -490,6 +578,23 @@ async function submitRequest(form) {
     toast("Request sent. The owner can reply in My shelf.");
   } catch (error) {
     setMessage($("#request-message"), error.message, true);
+  } finally {
+    submit.disabled = false;
+  }
+}
+
+async function submitReport(form) {
+  if (!state.currentListing) return;
+  const values = new FormData(form);
+  const submit = form.querySelector('[type="submit"]');
+  submit.disabled = true;
+  setMessage($("#report-message"), "Sending your report…");
+  try {
+    await api("/api/reports", { method: "POST", body: { listingId: state.currentListing.id, reason: values.get("reason"), details: values.get("details") } });
+    $("#report-dialog").close();
+    toast("Thanks. Your report is in the operator review queue.");
+  } catch (error) {
+    setMessage($("#report-message"), error.message, true);
   } finally {
     submit.disabled = false;
   }
@@ -544,6 +649,53 @@ async function logout() {
   toast("Signed out.");
 }
 
+function openDeleteAccount() {
+  if (!state.user) {
+    openAuth("login", "account");
+    return;
+  }
+  if (state.user.plan === "pro") {
+    toast("Open Manage Host Pro and cancel the subscription before deleting the account.", true);
+    return;
+  }
+  $("#delete-form").reset();
+  setMessage($("#delete-message"), "");
+  $("#delete-dialog").showModal();
+  $("#delete-form [name='password']").focus();
+}
+
+async function manageBilling() {
+  try {
+    const result = await api("/api/billing/portal", { method: "POST", body: {} });
+    const portal = new URL(result.url);
+    if (portal.protocol !== "https:" || portal.hostname !== "billing.stripe.com") throw apiError("The billing destination could not be verified.");
+    window.location.assign(portal.href);
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
+
+async function submitAccountDeletion(form) {
+  const values = new FormData(form);
+  const submit = form.querySelector('[type="submit"]');
+  submit.disabled = true;
+  setMessage($("#delete-message"), "Removing your account and shelf data…");
+  try {
+    await api("/api/account/delete", { method: "POST", body: { password: values.get("password"), confirmation: values.get("confirmation") } });
+    $("#delete-dialog").close();
+    $("#account-dialog").close();
+    setUser(null);
+    state.ownListings = [];
+    state.requests = [];
+    await loadListings();
+    toast("Your account and shelf data were deleted.");
+  } catch (error) {
+    setMessage($("#delete-message"), error.message, true);
+  } finally {
+    submit.disabled = false;
+  }
+}
+
 function resetFilters() {
   state.category = "all";
   state.search = "";
@@ -575,6 +727,7 @@ document.addEventListener("click", async (event) => {
   if (tab) {
     state.accountTab = tab.dataset.accountTab;
     renderAccountTab();
+    if (state.accountTab === "reports") await loadAdminReports();
     return;
   }
 
@@ -587,9 +740,13 @@ document.addEventListener("click", async (event) => {
   else if (action === "account") openAccount();
   else if (action === "close-dialog") button.closest("dialog")?.close();
   else if (action === "request") openRequestForm(button.dataset.listingId);
+  else if (action === "report") openReportForm(button.dataset.listingId);
   else if (action === "reset-filters") resetFilters();
   else if (action === "logout") await logout();
+  else if (action === "delete-account") openDeleteAccount();
+  else if (action === "manage-billing") await manageBilling();
   else if (action === "update-request") await updateRequest(button.dataset.requestId, button.dataset.value);
+  else if (action === "update-report") await updateAdminReport(button.dataset.requestId, button.dataset.value);
   else if (action === "archive-listing") await archiveListing(button.dataset.listingId);
   else if (action === "open-messages") await openMessages(button.dataset.requestId);
   else if (action === "upgrade") await upgradePlan();
@@ -625,10 +782,39 @@ $("#request-form").addEventListener("submit", async (event) => {
   await submitRequest(event.currentTarget);
 });
 
+$("#report-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  await submitReport(event.currentTarget);
+});
+
 $("#message-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   await submitMessage(event.currentTarget);
 });
 
+$("#delete-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  await submitAccountDeletion(event.currentTarget);
+});
+
 $("#year").textContent = String(new Date().getFullYear());
 await Promise.all([loadListings(), refreshSession()]);
+const billingResult = new URLSearchParams(window.location.search).get("billing");
+if (billingResult) {
+  const cleaned = new URL(window.location.href);
+  cleaned.searchParams.delete("billing");
+  window.history.replaceState(null, "", `${cleaned.pathname}${cleaned.hash}`);
+  if (billingResult === "complete") {
+    toast("Checkout complete. Confirming your Host Pro plan…");
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      await new Promise((resolve) => window.setTimeout(resolve, 1500));
+      await refreshSession();
+      if (state.user?.plan === "pro") {
+        toast("Host Pro is active. Thanks for keeping the shelf useful.");
+        break;
+      }
+    }
+  } else if (billingResult === "cancelled") {
+    toast("Checkout was cancelled. Nothing was charged.");
+  }
+}
