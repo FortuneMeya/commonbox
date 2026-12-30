@@ -94,6 +94,10 @@ function containsPrivateDetails(value) {
   return email.test(value) || phone.test(value) || street.test(value);
 }
 
+function isSafePublicDisplayName(value) {
+  return typeof value === "string" && !containsPrivateDetails(value) && !/^\d{1,6}\s+\p{L}/u.test(value);
+}
+
 function publicUser(row) {
   return { id: row.id, displayName: row.display_name, plan: row.plan };
 }
@@ -283,8 +287,8 @@ async function register(request, env) {
   const displayName = cleanText(body.displayName, 2, 40);
   const email = normalizeEmail(body.email);
   const password = typeof body.password === "string" ? body.password : "";
-  if (!displayName || !email || password.length < 12 || password.length > 128) {
-    throw new HttpError(400, "Use a name of 2–40 characters, a valid email, and a password of 12–128 characters.");
+  if (!displayName || !isSafePublicDisplayName(displayName) || !email || password.length < 12 || password.length > 128) {
+    throw new HttpError(400, "Use a name of 2–40 characters without contact details, a valid email, and a password of 12–128 characters.");
   }
   const salt = bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
   const passwordHash = await derivePasswordHash(password, salt);
@@ -759,6 +763,7 @@ export const internals = {
   cleanText,
   safeEqual,
   containsPrivateDetails,
+  isSafePublicDisplayName,
   REPORT_REASON_SET,
   parseStripeHeader,
   verifyStripeSignature,
