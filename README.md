@@ -2,7 +2,7 @@
 
 **Borrow good things nearby.** Commonbox is a local lending shelf for the useful things that sit idle most of the year: a drill, a folding table, a camping stove, or a carpet cleaner.
 
-The product starts with a practical loop: discover an item in your area, ask its owner, coordinate inside the app, and return it. Public listings show a neighborhood label, never a street address or contact details. The free plan supports five active listings. Host Pro is an optional $8 monthly plan for unlimited listings and a borrowing activity summary.
+The product starts with a practical loop: discover an item in your area, ask its owner, coordinate inside the app, and return it. Listings use a neighborhood label instead of a separate address field, and the server rejects common email, phone, and street-address patterns in public text. The free plan supports five active listings. Host Pro is an optional $8 monthly plan for unlimited listings and a borrowing activity summary.
 
 ## Product principles
 
@@ -17,7 +17,8 @@ The product starts with a practical loop: discover an item in your area, ask its
 - Cloudflare Workers serves the API and static site from one origin.
 - Cloudflare D1 stores accounts, sessions, listings, requests, messages, and billing events.
 - Cloudflare rate-limit bindings protect account and write routes.
-- Stripe Checkout handles Host Pro subscriptions when billing secrets are configured.
+- Stripe Checkout and the Billing Portal handle Host Pro subscriptions when billing secrets are configured.
+- Operator-only listing reports provide a moderation queue when `ADMIN_EMAILS` is configured.
 - GitHub Actions runs the checks and can deploy the Worker after cloud credentials are added.
 - The browser app uses native HTML, CSS, and JavaScript with no third-party runtime scripts.
 
@@ -26,16 +27,17 @@ The product starts with a practical loop: discover an item in your area, ask its
 1. Install Node.js 22 or newer.
 2. Run `npm install`.
 3. Run `npm run db:local` to apply the local D1 migrations.
-4. Copy `.dev.vars.example` to `.dev.vars` if you want to try checkout or webhook routes.
-5. Run `npm run dev` and open the local address Wrangler prints.
+4. Copy `.dev.vars.example` to `.dev.vars` and replace `ADMIN_EMAILS` with your operator account email for local report review.
+5. Run `npm run check` and `npm test`.
+6. Run `npm run dev` and open the local address Wrangler prints.
 
 Local D1 data is created by Wrangler in `.wrangler/` and is ignored by Git. The site and API use the same origin; no CORS setup is needed.
 
 ## Cloud deployment
 
-1. Create a Cloudflare D1 database named `commonbox-db` and put its ID in `wrangler.jsonc`.
+1. Create a Cloudflare D1 database named `commonbox-db` and replace the local placeholder ID in `wrangler.jsonc` with the real database ID.
 2. Apply schema changes with `npm run db:remote` before deploying a release that uses them.
-3. Add the Worker secrets described in `.dev.vars.example` with `wrangler secret put`.
+3. Add `ADMIN_EMAILS` and the billing secrets described in `.dev.vars.example` with `wrangler secret put`.
 4. Add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` to the GitHub repository Actions secrets.
 5. Add the Worker and D1 resources to the same Cloudflare account, then deploy with `npm run deploy` or push to `main` after configuring the workflow.
 
@@ -43,15 +45,28 @@ The database ID is an environment-specific resource identifier, not a secret. AP
 
 ## Billing setup
 
-Host Pro is intentionally inactive until a real Stripe product and monthly price are configured. Create an $8/month recurring price, then set `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, and `STRIPE_WEBHOOK_SECRET` as Worker secrets. Point Stripe's webhook at `/api/webhooks/stripe` and subscribe to `checkout.session.completed`, `customer.subscription.updated`, and `customer.subscription.deleted`. The app changes plan status only after a verified webhook; a browser redirect alone does not grant access.
+Host Pro is intentionally inactive until a real Stripe product and monthly price are configured. Create an $8/month recurring price, then set `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ID`, and `STRIPE_WEBHOOK_SECRET` as Worker secrets. Point Stripe's webhook at `/api/webhooks/stripe` and subscribe to `checkout.session.completed`, `customer.subscription.updated`, and `customer.subscription.deleted`. The app changes plan status only after a verified webhook; a browser redirect alone does not grant access. Subscribers can manage or cancel through the Stripe Billing Portal.
+
+## Security model
+
+- PBKDF2-HMAC-SHA-256 password hashing with a per-user random salt.
+- Opaque 256-bit session cookies; only SHA-256 token hashes are stored in D1.
+- `HttpOnly`, `SameSite=Lax`, and production `Secure` cookie attributes.
+- Exact-origin checks on browser write requests; no cross-origin API access.
+- Parameterized D1 queries, bounded JSON bodies, and role checks for item, request, message, billing, and moderation routes.
+- Restrictive content security policy and standard browser security headers on static assets and API responses.
+- Stripe webhook signature validation with a five-minute timestamp window and event idempotency.
+- User-confirmed account deletion for free accounts; active subscriptions must be cancelled first.
+
+Cloudflare's built-in rate-limit binding is an abuse-control layer, not a globally strict quota. Review `docs/architecture.md` and `SECURITY.md` before a public beta.
 
 ## Account and privacy notes
 
-Commonbox stores a display name, a normalized email address, a password hash, and the records users create. It does not request a phone number or public street address. Passwords are hashed with PBKDF2, sessions use opaque random tokens stored as hashes, and authenticated writes require a same-origin request. Public launch still needs an email verification and account recovery provider, an operator contact, and a reviewed privacy policy for the final business entity.
+Commonbox stores a display name, a normalized email address, a password hash, and the records users create. It does not request a phone number or a dedicated street-address field. Public launch still needs an email verification and account recovery provider, an operator contact, and a reviewed privacy policy and terms for the final business entity.
 
 ## Current scope
 
-The application is an early product build. Use it with a real Cloudflare account and real Stripe credentials only after reviewing `SECURITY.md`, setting a production domain, configuring backups and monitoring, and validating the launch checklist. No sample inventory or user counts are presented as real activity.
+The application is an early product build. Use it with a real Cloudflare account and real Stripe credentials only after reviewing `SECURITY.md`, setting a production domain, configuring backups and monitoring, and completing `docs/launch-checklist.md`. Email verification and account recovery are not yet wired. No sample inventory or user counts are presented as real activity.
 
 ## License
 
