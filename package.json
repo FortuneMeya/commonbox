@@ -1,0 +1,22 @@
+{
+  "name": "commonbox",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A neighborhood shelf for borrowing useful things instead of buying them once.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:local": "wrangler d1 migrations apply commonbox-db --local",
+    "db:remote": "wrangler d1 migrations apply commonbox-db --remote",
+    "check": "node --check src/worker.js && node --check public/app.js",
+    "test": "node --test",
+    "format:check": "node scripts/format-check.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.81.0"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
