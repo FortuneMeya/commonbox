@@ -43,4 +43,4 @@ Apply all local migrations with `npm run db:local`, then start `npm run dev`. Th
 
 ## Production setup
 
-Replace the placeholder D1 ID in `wrangler.jsonc`, apply remote migrations, set the `ADMIN_EMAILS` secret, and configure the Stripe product, price, API key, and signed webhook. Only then add Cloudflare credentials to GitHub Actions. The deploy workflow does not apply D1 migrations automatically.
+Set the production D1 ID in `wrangler.jsonc`, configure the `ADMIN_EMAILS` secret, and configure the Stripe product, price, API key, and signed webhook if billing is enabled. GitHub Actions applies pending remote D1 migrations before deployment; its Cloudflare token needs Worker Editor access to `app` and D1 Edit access to `commonbox-db`.
