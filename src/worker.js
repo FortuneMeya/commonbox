@@ -6,6 +6,7 @@ const MAX_JSON_BYTES = 16 * 1024;
 const FREE_LISTING_LIMIT = 5;
 const CATEGORY_SET = new Set(["tools", "outdoors", "home", "hosting", "creative", "other"]);
 const CONDITION_SET = new Set(["great", "good", "well-loved"]);
+const REPORT_REASON_SET = new Set(["unsafe", "inaccurate", "prohibited", "other"]);
 const HEX = "0123456789abcdef";
 const DUMMY_SALT = "00000000000000000000000000000000";
 const DUMMY_HASH = "0000000000000000000000000000000000000000000000000000000000000000";
@@ -84,6 +85,13 @@ function cleanText(value, min, max) {
   const text = value.normalize("NFKC").trim();
   if (text.length < min || text.length > max) return null;
   return text;
+}
+
+function containsPrivateDetails(value) {
+  const email = /[\w.+-]+@[\w.-]+\.[a-z]{2,}/iu;
+  const phone = /(?:\+?1[\s.-]?)?(?:\(\d{3}\)|\d{3})[\s.-]?\d{3}[\s.-]?\d{4}/u;
+  const street = /\b\d{1,6}\s+[\p{L}\d.'-]+(?:\s+[\p{L}\d.'-]+){0,4}\s+(?:street|st\.?|avenue|ave\.?|road|rd\.?|lane|ln\.?|drive|dr\.?|court|ct\.?|circle|cir\.?|boulevard|blvd\.?|highway|hwy\.?|way|place|pl\.?|terrace|ter\.?)\b/iu;
+  return email.test(value) || phone.test(value) || street.test(value);
 }
 
 function publicUser(row) {
@@ -212,8 +220,9 @@ async function accountSnapshot(env, userId) {
     createdAt: row.created_at,
     isOwner: row.owner_id === userId,
   }));
+  const adminEmails = new Set(String(env.ADMIN_EMAILS || "").split(",").map((email) => email.trim().toLowerCase()).filter(Boolean));
   return {
-    user: publicUser(user),
+    user: { ...publicUser(user), isAdmin: adminEmails.has(user.email) },
     listings: (listingRows.results || []).map((row) => ({
       id: row.id,
       title: row.title,
@@ -322,6 +331,9 @@ async function createListing(request, env, user) {
   if (!title || !area || !CATEGORY_SET.has(category) || !CONDITION_SET.has(condition)) {
     throw new HttpError(400, "Add an item name, a neighborhood, a valid category, and a condition.");
   }
+  if (containsPrivateDetails(title) || containsPrivateDetails(description) || containsPrivateDetails(area) || /^\d{1,6}\s+\p{L}/u.test(area)) {
+    throw new HttpError(400, "Keep phone numbers, email addresses, and street addresses out of public listings.");
+  }
   const countRow = await env.DB.prepare("SELECT COUNT(*) AS count FROM listings WHERE owner_id = ? AND state IN ('active', 'reserved')").bind(user.id).first();
   if (user.plan !== "pro" && Number(countRow?.count || 0) >= FREE_LISTING_LIMIT) {
     throw new HttpError(402, "Your free shelf holds up to five active listings. Host Pro unlocks unlimited items.", { upgradeRequired: true });
@@ -357,6 +369,77 @@ async function createRequest(request, env, user) {
     throw new HttpError(409, "A request for this item could not be created. Refresh the shelf and try again.");
   }
   return json({ request: { id, listingId, status: "pending", createdAt: now } }, 201);
+}
+
+async function createReport(request, env, user) {
+  await rateLimit(env.WRITE_LIMITER, `${requestIp(request)}:report`, "Too many reports. Try again in a minute.");
+  const body = await readJson(request);
+  const listingId = typeof body.listingId === "string" ? body.listingId : "";
+  const reason = typeof body.reason === "string" ? body.reason : "";
+  const details = typeof body.details === "string" ? body.details.normalize("NFKC").trim().slice(0, 500) : "";
+  if (!/^[\da-f-]{36}$/iu.test(listingId) || !REPORT_REASON_SET.has(reason)) throw new HttpError(400, "Choose an item and a report reason.");
+  const listing = await env.DB.prepare("SELECT id, owner_id, state FROM listings WHERE id = ? LIMIT 1").bind(listingId).first();
+  if (!listing || listing.state === "archived") throw new HttpError(404, "That listing is no longer available.");
+  if (listing.owner_id === user.id) throw new HttpError(400, "You cannot report your own listing.");
+  const id = crypto.randomUUID();
+  const now = Date.now();
+  try {
+    await env.DB.prepare(
+      "INSERT INTO listing_reports(id, listing_id, reporter_id, reason, details, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    ).bind(id, listingId, user.id, reason, details, now, now).run();
+  } catch {
+    throw new HttpError(409, "You already have an open report for this item.");
+  }
+  return json({ ok: true }, 201);
+}
+
+function requireAdmin(user, env) {
+  const emails = new Set(String(env.ADMIN_EMAILS || "").split(",").map((email) => email.trim().toLowerCase()).filter(Boolean));
+  if (!emails.has(user.email)) throw new HttpError(403, "This action is limited to Commonbox operators.");
+}
+
+async function listAdminReports(env, user) {
+  requireAdmin(user, env);
+  const rows = await env.DB.prepare(
+    `SELECT reports.id, reports.listing_id, reports.reporter_id, reports.reason, reports.details,
+            reports.created_at, listings.title AS listing_title, listings.state AS listing_state,
+            users.display_name AS reporter_name
+     FROM listing_reports reports
+     JOIN listings ON listings.id = reports.listing_id
+     JOIN users ON users.id = reports.reporter_id
+     WHERE reports.state = 'open' ORDER BY reports.created_at ASC LIMIT 100`,
+  ).all();
+  return json({ reports: (rows.results || []).map((row) => ({
+    id: row.id,
+    listingId: row.listing_id,
+    listingTitle: row.listing_title,
+    listingState: row.listing_state,
+    reporterName: row.reporter_name,
+    reason: row.reason,
+    details: row.details,
+    createdAt: row.created_at,
+  })) });
+}
+
+async function updateAdminReport(request, env, user, reportId) {
+  requireAdmin(user, env);
+  const body = await readJson(request);
+  if (body.action !== "resolve" && body.action !== "hide") throw new HttpError(400, "Choose a valid moderation action.");
+  const report = await env.DB.prepare("SELECT id, listing_id FROM listing_reports WHERE id = ? AND state = 'open' LIMIT 1").bind(reportId).first();
+  if (!report) throw new HttpError(404, "That report is already closed or unavailable.");
+  const now = Date.now();
+  if (body.action === "resolve") {
+    const result = await env.DB.prepare("UPDATE listing_reports SET state = 'resolved', updated_at = ? WHERE id = ? AND state = 'open'").bind(now, reportId).run();
+    if (!result.meta.changes) throw new HttpError(409, "That report has already been reviewed.");
+  } else {
+    const results = await env.DB.batch([
+      env.DB.prepare("UPDATE listings SET state = 'archived', updated_at = ? WHERE id = ? AND state <> 'archived'").bind(now, report.listing_id),
+      env.DB.prepare("UPDATE borrow_requests SET status = 'declined', updated_at = ? WHERE listing_id = ? AND status = 'pending'").bind(now, report.listing_id),
+      env.DB.prepare("UPDATE listing_reports SET state = 'resolved', updated_at = ? WHERE id = ? AND state = 'open'").bind(now, reportId),
+    ]);
+    if (!results[2]?.meta?.changes) throw new HttpError(409, "That report has already been reviewed.");
+  }
+  return json({ ok: true });
 }
 
 async function updateRequest(request, env, user, requestId) {
@@ -485,6 +568,46 @@ async function startCheckout(request, env, user) {
   return json({ url: checkout.href });
 }
 
+async function startBillingPortal(request, env, user) {
+  if (!env.STRIPE_SECRET_KEY) throw new HttpError(503, "Billing management is not configured yet.");
+  const row = await env.DB.prepare("SELECT stripe_customer_id FROM users WHERE id = ? LIMIT 1").bind(user.id).first();
+  if (!row?.stripe_customer_id) throw new HttpError(409, "This account does not have a billing profile yet.");
+  await rateLimit(env.WRITE_LIMITER, `${user.id}:billing-portal`, "A billing page was just opened. Try again in a minute.");
+  const form = new URLSearchParams();
+  form.set("customer", row.stripe_customer_id);
+  form.set("return_url", `${new URL(request.url).origin}/#pricing`);
+  const response = await fetch("https://api.stripe.com/v1/billing_portal/sessions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${env.STRIPE_SECRET_KEY}`, "Content-Type": "application/x-www-form-urlencoded" },
+    body: form,
+  });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new HttpError(502, "Billing management could not be opened. Please try again shortly.");
+  }
+  const result = await response.json();
+  let portal;
+  try { portal = new URL(result.url); } catch { throw new HttpError(502, "Billing destination could not be verified."); }
+  if (portal.protocol !== "https:" || portal.hostname !== "billing.stripe.com") throw new HttpError(502, "Billing destination could not be verified.");
+  return json({ url: portal.href });
+}
+
+async function deleteAccount(request, env, user) {
+  await rateLimit(env.AUTH_LIMITER, `${requestIp(request)}:account-delete`, "Too many account changes. Try again in a minute.");
+  const body = await readJson(request);
+  if (body.confirmation !== "DELETE" || typeof body.password !== "string" || body.password.length < 1 || body.password.length > 128) {
+    throw new HttpError(400, "Confirm account deletion and enter your current password.");
+  }
+  const row = await env.DB.prepare("SELECT password_salt, password_hash, plan FROM users WHERE id = ? LIMIT 1").bind(user.id).first();
+  if (!row) throw new HttpError(404, "This account is no longer available.");
+  const candidate = await derivePasswordHash(body.password, row.password_salt);
+  if (!safeEqual(candidate, row.password_hash)) throw new HttpError(401, "The password did not match.");
+  if (row.plan === "pro") throw new HttpError(409, "Manage or cancel Host Pro before deleting this account.");
+  const result = await env.DB.prepare("DELETE FROM users WHERE id = ?").bind(user.id).run();
+  if (!result.meta.changes) throw new HttpError(404, "This account is no longer available.");
+  return json({ ok: true }, 200, { "Set-Cookie": sessionCookie(request, "", 0) });
+}
+
 function parseStripeHeader(value) {
   const result = { timestamp: null, signatures: [] };
   for (const entry of (value || "").split(",")) {
@@ -566,7 +689,11 @@ async function routeApi(request, env, url) {
   if (method === "GET" && path === "/api/me") return json(await accountSnapshot(env, user.id));
   if (method === "POST" && path === "/api/listings") return createListing(request, env, user);
   if (method === "POST" && path === "/api/requests") return createRequest(request, env, user);
+  if (method === "POST" && path === "/api/reports") return createReport(request, env, user);
+  if (method === "GET" && path === "/api/admin/reports") return listAdminReports(env, user);
   if (method === "POST" && path === "/api/billing/checkout") return startCheckout(request, env, user);
+  if (method === "POST" && path === "/api/billing/portal") return startBillingPortal(request, env, user);
+  if (method === "POST" && path === "/api/account/delete") return deleteAccount(request, env, user);
 
   const listingMatch = path.match(/^\/api\/listings\/([\da-f-]{36})$/iu);
   if (method === "PATCH" && listingMatch) return archiveListing(request, env, user, listingMatch[1]);
@@ -575,6 +702,8 @@ async function routeApi(request, env, url) {
   if (method === "POST" && messagesMatch) return createMessage(request, env, user, messagesMatch[1]);
   const requestMatch = path.match(/^\/api\/requests\/([\da-f-]{36})$/iu);
   if (method === "PATCH" && requestMatch) return updateRequest(request, env, user, requestMatch[1]);
+  const reportMatch = path.match(/^\/api\/admin\/reports\/([\da-f-]{36})$/iu);
+  if (method === "PATCH" && reportMatch) return updateAdminReport(request, env, user, reportMatch[1]);
   throw new HttpError(404, "That API route was not found.");
 }
 
@@ -629,6 +758,8 @@ export const internals = {
   normalizeEmail,
   cleanText,
   safeEqual,
+  containsPrivateDetails,
+  REPORT_REASON_SET,
   parseStripeHeader,
   verifyStripeSignature,
   PASSWORD_ITERATIONS,
