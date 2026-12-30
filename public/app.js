@@ -380,7 +380,7 @@ async function updateRequest(requestId, action) {
     await api(`/api/requests/${encodeURIComponent(requestId)}`, { method: "PATCH", body: { action } });
     await refreshAccount();
     await loadListings();
-    toast(action === "accepted" ? "Request accepted. You can coordinate in messages." : "Request updated.");
+    toast(action === "accept" ? "Request accepted. You can coordinate in messages." : "Request updated.");
   } catch (error) {
     toast(error.message, true);
   }
@@ -442,12 +442,14 @@ async function submitAuth(form) {
     setUser(result.user);
     state.ownListings = result.listings || [];
     state.requests = result.requests || [];
+    state.billingReady = Boolean(result.billingReady);
     $("#auth-dialog").close();
     toast(mode === "register" ? "Your shelf is ready." : `Welcome back, ${result.user.displayName.split(" ")[0]}.`);
     await loadListings();
     const next = $("#auth-dialog").dataset.afterAuth;
     if (next === "list") openListingForm();
     else if (next === "account") openAccount("requests");
+    else if (next === "upgrade") await upgradePlan();
     else if (next.startsWith("request:")) openRequestForm(next.slice(8));
   } catch (error) {
     setMessage($("#auth-message"), error.message, true);
