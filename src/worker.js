@@ -2,6 +2,8 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const PASSWORD_ITERATIONS = 310_000;
 const SESSION_DAYS = 14;
+const VISITOR_COOKIE_DAYS = 30;
+const VISITOR_RETENTION_DAYS = 35;
 const TERMS_VERSION = "2026-12-30";
 const MAX_JSON_BYTES = 16 * 1024;
 const FREE_LISTING_LIMIT = 5;
@@ -66,12 +68,6 @@ function safeEqual(left, right) {
 async function sha256(value) {
   const digest = await crypto.subtle.digest("SHA-256", encoder.encode(value));
   return bytesToHex(new Uint8Array(digest));
-}
-
-async function derivePasswordHash(password, saltHex) {
-  const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: hexToBytes(saltHex), iterations: PASSWORD_ITERATIONS, hash: "SHA-256" }, key, 256);
-  return bytesToHex(new Uint8Array(bits));
 }
 
 function normalizeEmail(value) {
@@ -203,7 +199,7 @@ async function clearSession(request, env, user) {
 
 async function accountSnapshot(env, userId) {
   const [user, listingRows, requestRows] = await Promise.all([
-    env.DB.prepare("SELECT id, email, display_name, plan FROM users WHERE id = ?").bind(userId).first(),
+    env.DB.prepare("SELECT id, email, display_name, password_salt, plan FROM users WHERE id = ?").bind(userId).first(),
     env.DB.prepare("SELECT id, title, category, condition, area, state, created_at FROM listings WHERE owner_id = ? ORDER BY created_at DESC LIMIT 100").bind(userId).all(),
     env.DB.prepare(
       `SELECT r.id, r.listing_id, r.borrower_id, r.owner_id, r.message, r.status, r.created_at,
@@ -231,7 +227,7 @@ async function accountSnapshot(env, userId) {
   }));
   const adminEmails = new Set(String(env.ADMIN_EMAILS || "").split(",").map((email) => email.trim().toLowerCase()).filter(Boolean));
   return {
-    user: { ...publicUser(user), isAdmin: adminEmails.has(user.email) },
+    user: { ...publicUser(user), passwordSalt: user.password_salt, isAdmin: adminEmails.has(user.email) },
     listings: (listingRows.results || []).map((row) => ({
       id: row.id,
       title: row.title,
@@ -291,15 +287,14 @@ async function register(request, env) {
   const body = await readJson(request);
   const displayName = cleanText(body.displayName, 2, 40);
   const email = normalizeEmail(body.email);
-  const password = typeof body.password === "string" ? body.password : "";
+  const salt = typeof body.salt === "string" ? body.salt.toLowerCase() : "";
+  const passwordHash = typeof body.passwordHash === "string" ? body.passwordHash.toLowerCase() : "";
   if (!hasValidSignupConsent(body)) {
     throw new HttpError(400, "Confirm that you are at least 18 and accept the current Terms and Privacy notice.");
   }
-  if (!displayName || !isSafePublicDisplayName(displayName) || !email || password.length < 12 || password.length > 128) {
+  if (!displayName || !isSafePublicDisplayName(displayName) || !email || !/^[\da-f]{32}$/u.test(salt) || !/^[\da-f]{64}$/u.test(passwordHash)) {
     throw new HttpError(400, "Use a name of 2–40 characters without contact details, a valid email, and a password of 12–128 characters.");
   }
-  const salt = bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
-  const passwordHash = await derivePasswordHash(password, salt);
   const id = crypto.randomUUID();
   const now = Date.now();
   try {
@@ -314,22 +309,86 @@ async function register(request, env) {
   return json(snapshot, 201, { "Set-Cookie": cookie });
 }
 
+async function passwordChallenge(request, env) {
+  await rateLimit(env.AUTH_LIMITER, `${requestIp(request)}:challenge`, "Too many account attempts. Try again in a minute.");
+  const body = await readJson(request);
+  const email = normalizeEmail(body.email);
+  if (!email) throw new HttpError(400, "Enter a valid email address.");
+  const row = await env.DB.prepare("SELECT password_salt FROM users WHERE email = ? LIMIT 1").bind(email).first();
+  return json({ salt: row?.password_salt || DUMMY_SALT, iterations: PASSWORD_ITERATIONS });
+}
+
 async function login(request, env) {
   await rateLimit(env.AUTH_LIMITER, `${requestIp(request)}:auth`, "Too many account attempts. Try again in a minute.");
   const body = await readJson(request);
   const email = normalizeEmail(body.email);
-  const password = typeof body.password === "string" && body.password.length <= 128 ? body.password : "";
-  if (!email || password.length === 0) throw new HttpError(400, "Enter a valid email and password.");
+  const passwordHash = typeof body.passwordHash === "string" ? body.passwordHash.toLowerCase() : "";
+  if (!email || !/^[\da-f]{64}$/u.test(passwordHash)) throw new HttpError(400, "Enter a valid email and password.");
   const row = await env.DB.prepare(
     "SELECT id, email, display_name, password_salt, password_hash, plan FROM users WHERE email = ? LIMIT 1",
   ).bind(email).first();
-  const salt = row?.password_salt || DUMMY_SALT;
-  const actualHash = await derivePasswordHash(password, salt);
-  const matches = safeEqual(actualHash, row?.password_hash || DUMMY_HASH);
+  const matches = safeEqual(passwordHash, row?.password_hash || DUMMY_HASH);
   if (!row || !matches) throw new HttpError(401, "Email or password did not match.");
   const cookie = await createSession(request, env, row.id);
   const snapshot = await accountSnapshot(env, row.id);
   return json(snapshot, 200, { "Set-Cookie": cookie });
+}
+
+function readCookie(request, name) {
+  const prefix = `${name}=`;
+  for (const part of (request.headers.get("Cookie") || "").split(";")) {
+    const value = part.trim();
+    if (value.startsWith(prefix)) return value.slice(prefix.length);
+  }
+  return "";
+}
+
+async function recordTrafficVisit(request, env) {
+  await rateLimit(env.WRITE_LIMITER, `${requestIp(request)}:traffic`, "Traffic counter is busy. Try again shortly.");
+  const secure = new URL(request.url).protocol === "https:";
+  const cookieName = secure ? "__Host-commonbox_visitor" : "commonbox_visitor";
+  let visitorToken = readCookie(request, cookieName);
+  const shouldSetCookie = !/^[\da-z_-]{40,50}$/iu.test(visitorToken);
+  if (shouldSetCookie) visitorToken = bytesToBase64Url(crypto.getRandomValues(new Uint8Array(32)));
+  const visitorHash = await sha256(visitorToken);
+  const now = Date.now();
+  const today = new Date(now).toISOString().slice(0, 10);
+  const retentionDate = new Date(now - VISITOR_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM visitor_daily WHERE day < ?").bind(retentionDate),
+    env.DB.prepare("INSERT OR IGNORE INTO visitor_daily(day, visitor_hash, created_at) VALUES (?, ?, ?)").bind(today, visitorHash, now),
+  ]);
+  const headers = {};
+  if (shouldSetCookie) {
+    headers["Set-Cookie"] = `${cookieName}=${visitorToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${VISITOR_COOKIE_DAYS * 24 * 60 * 60}${secure ? "; Secure" : ""}`;
+  }
+  return json({ ok: true }, 200, headers);
+}
+
+async function adminMetrics(env, user) {
+  requireAdmin(user, env);
+  const now = Date.now();
+  const today = new Date(now).toISOString().slice(0, 10);
+  const sevenDayStart = new Date(now - 6 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const thirtyDayStart = new Date(now - 29 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const [members, listings, requests, reports, visitorsToday, visitors7d, visitors30d] = await Promise.all([
+    env.DB.prepare("SELECT COUNT(*) AS count FROM users").first(),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM listings WHERE state IN ('active', 'reserved')").first(),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM borrow_requests").first(),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM listing_reports WHERE state = 'open'").first(),
+    env.DB.prepare("SELECT COUNT(*) AS count FROM visitor_daily WHERE day = ?").bind(today).first(),
+    env.DB.prepare("SELECT COUNT(DISTINCT visitor_hash) AS count FROM visitor_daily WHERE day >= ?").bind(sevenDayStart).first(),
+    env.DB.prepare("SELECT COUNT(DISTINCT visitor_hash) AS count FROM visitor_daily WHERE day >= ?").bind(thirtyDayStart).first(),
+  ]);
+  return json({ metrics: {
+    members: Number(members?.count || 0),
+    activeListings: Number(listings?.count || 0),
+    borrowRequests: Number(requests?.count || 0),
+    openReports: Number(reports?.count || 0),
+    uniqueBrowsersToday: Number(visitorsToday?.count || 0),
+    uniqueBrowsers7d: Number(visitors7d?.count || 0),
+    uniqueBrowsers30d: Number(visitors30d?.count || 0),
+  } });
 }
 
 async function createListing(request, env, user) {
@@ -607,13 +666,13 @@ async function startBillingPortal(request, env, user) {
 async function deleteAccount(request, env, user) {
   await rateLimit(env.AUTH_LIMITER, `${requestIp(request)}:account-delete`, "Too many account changes. Try again in a minute.");
   const body = await readJson(request);
-  if (body.confirmation !== "DELETE" || typeof body.password !== "string" || body.password.length < 1 || body.password.length > 128) {
+  const passwordHash = typeof body.passwordHash === "string" ? body.passwordHash.toLowerCase() : "";
+  if (body.confirmation !== "DELETE" || !/^[\da-f]{64}$/u.test(passwordHash)) {
     throw new HttpError(400, "Confirm account deletion and enter your current password.");
   }
   const row = await env.DB.prepare("SELECT password_salt, password_hash, plan FROM users WHERE id = ? LIMIT 1").bind(user.id).first();
   if (!row) throw new HttpError(404, "This account is no longer available.");
-  const candidate = await derivePasswordHash(body.password, row.password_salt);
-  if (!safeEqual(candidate, row.password_hash)) throw new HttpError(401, "The password did not match.");
+  if (!safeEqual(passwordHash, row.password_hash)) throw new HttpError(401, "The password did not match.");
   if (row.plan === "pro") throw new HttpError(409, "Manage or cancel Host Pro before deleting this account.");
   const result = await env.DB.prepare("DELETE FROM users WHERE id = ?").bind(user.id).run();
   if (!result.meta.changes) throw new HttpError(404, "This account is no longer available.");
@@ -692,7 +751,9 @@ async function routeApi(request, env, url) {
 
   if (method === "POST" || method === "PATCH" || method === "DELETE") requireSameOrigin(request);
   if (method === "POST" && path === "/api/auth/register") return register(request, env);
+  if (method === "POST" && path === "/api/auth/challenge") return passwordChallenge(request, env);
   if (method === "POST" && path === "/api/auth/login") return login(request, env);
+  if (method === "POST" && path === "/api/traffic/visit") return recordTrafficVisit(request, env);
   if (method === "POST" && path === "/api/auth/logout") {
     const user = await authenticate(request, env);
     const cookie = await clearSession(request, env, user);
@@ -701,6 +762,7 @@ async function routeApi(request, env, url) {
 
   const user = requireUser(await authenticate(request, env));
   if (method === "GET" && path === "/api/me") return json(await accountSnapshot(env, user.id));
+  if (method === "GET" && path === "/api/admin/metrics") return adminMetrics(env, user);
   if (method === "POST" && path === "/api/listings") return createListing(request, env, user);
   if (method === "POST" && path === "/api/requests") return createRequest(request, env, user);
   if (method === "POST" && path === "/api/reports") return createReport(request, env, user);

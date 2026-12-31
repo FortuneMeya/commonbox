@@ -31,7 +31,9 @@ Public listing responses include a display name and neighborhood label. They exc
 
 ## Authentication and browser security
 
-Passwords use PBKDF2-HMAC-SHA-256 with a random 128-bit salt. Login computes the same password derivation for unknown accounts to reduce account-enumeration timing differences. Sessions use 256-bit random tokens in `HttpOnly` cookies; only SHA-256 token hashes are stored. Production cookies also set `Secure` and `SameSite=Lax`.
+Passwords use browser-side PBKDF2-HMAC-SHA-256 with a random 128-bit salt and 310,000 iterations. The browser obtains the account salt through a same-origin challenge and submits the derived verifier over HTTPS; the Worker does not run the expensive password derivation or receive the plain-text password. A missing account receives a fixed dummy salt and the login response stays generic. The verifier remains sensitive authentication material. Sessions use 256-bit random tokens in `HttpOnly` cookies; only SHA-256 token hashes are stored. Production cookies also set `Secure` and `SameSite=Lax`.
+
+The operator-only Activity route returns aggregate member, listing, request, report, and visitor counts. The homepage records one daily visit per random first-party visitor cookie. Only a SHA-256 hash of that random token is stored with the UTC day; no IP address or account ID is stored in the traffic table. The cookie expires after 30 days and daily rows older than 35 days are pruned on the next counter request. These figures estimate unique browsers, not people.
 
 Mutating browser routes require the exact request origin and JSON content type. SQL inputs are bound parameters. Responses set a restrictive content security policy, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, and a permissions policy. HSTS is sent on HTTPS requests.
 

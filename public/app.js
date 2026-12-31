@@ -4,6 +4,7 @@ const state = {
   ownListings: [],
   requests: [],
   reports: [],
+  metrics: null,
   category: "all",
   search: "",
   area: "",
@@ -13,6 +14,9 @@ const state = {
   billingReady: false,
   requestController: null,
 };
+
+const PASSWORD_ITERATIONS = 310_000;
+const PASSWORD_SALT_BYTES = 16;
 
 const categoryNames = {
   tools: "Tools",
@@ -77,6 +81,22 @@ async function api(path, options = {}) {
   return result;
 }
 
+async function derivePasswordHash(password, saltHex, iterations = PASSWORD_ITERATIONS) {
+  if (!window.crypto?.subtle) throw new Error("This browser does not support secure sign in. Try an up-to-date browser.");
+  if (!/^[\da-f]{32}$/iu.test(saltHex) || !Number.isInteger(iterations) || iterations < PASSWORD_ITERATIONS || iterations > 1_000_000) {
+    throw new Error("The secure sign-in challenge was invalid. Refresh the page and try again.");
+  }
+  const salt = new Uint8Array(saltHex.match(/.{2}/gu).map((byte) => Number.parseInt(byte, 16)));
+  const key = await window.crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await window.crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations, hash: "SHA-256" }, key, 256);
+  return [...new Uint8Array(bits)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function makePasswordSalt() {
+  const salt = window.crypto.getRandomValues(new Uint8Array(PASSWORD_SALT_BYTES));
+  return [...salt].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 function setMessage(element, text, isError = false) {
   if (!element) return;
   element.textContent = text || "";
@@ -111,6 +131,8 @@ function setUser(user) {
   const billingButton = $("#manage-billing");
   const upgradeButton = $("#upgrade-button");
   const adminTab = $("#admin-tab");
+  const metricsTab = $("#metrics-tab");
+  if (!user?.isAdmin) state.metrics = null;
   if (signInButton) signInButton.hidden = Boolean(user);
   accountButtons.forEach((button) => { button.hidden = !user; });
   if (billingButton) billingButton.hidden = !user || user.plan !== "pro";
@@ -121,6 +143,7 @@ function setUser(user) {
       : state.billingReady ? "Become a Host Pro" : "Paid plan coming soon";
   }
   if (adminTab) adminTab.hidden = !user?.isAdmin;
+  if (metricsTab) metricsTab.hidden = !user?.isAdmin;
   listButtons.forEach((button) => {
     if (button.classList.contains("primary-nav")) return;
     button.setAttribute("aria-label", user ? "List an item on your shelf" : "Create an account to list an item");
@@ -245,7 +268,7 @@ function openAuth(mode = "login", afterAuth = "") {
   const isRegister = mode === "register";
   $("#auth-title").textContent = isRegister ? "Make a little room." : "Welcome back.";
   $("#auth-copy").textContent = isRegister
-    ? "Create your account to borrow or lend with people nearby. Email is not verified and passwords cannot be reset yet, so use a unique password."
+    ? "Create your account to borrow or lend with people nearby. Email is not verified and password recovery is not available yet, so use a unique password."
     : "Sign in to request an item or add something to the shelf.";
   $("#auth-submit").textContent = isRegister ? "Create account" : "Sign in";
   $("#auth-switch-copy").textContent = isRegister ? "Already have an account?" : "New to Commonbox?";
@@ -374,6 +397,35 @@ function renderAccountTab() {
     state.reports.forEach((report) => panel.append(createAdminReportEntry(report)));
     return;
   }
+  if (state.accountTab === "metrics") {
+    if (!state.user?.isAdmin) {
+      panel.append(makeElement("p", "account-empty", "Operator access is required to view Commonbox activity."));
+      return;
+    }
+    if (!state.metrics) {
+      panel.append(makeElement("p", "account-empty", "Loading Commonbox activity…"));
+      return;
+    }
+    const cards = makeElement("div", "admin-metrics");
+    const entries = [
+      ["Unique browsers today (UTC)", state.metrics.uniqueBrowsersToday],
+      ["Unique browsers, 7 days", state.metrics.uniqueBrowsers7d],
+      ["Unique browsers, 30 days", state.metrics.uniqueBrowsers30d],
+      ["Registered members", state.metrics.members],
+      ["Active listings", state.metrics.activeListings],
+      ["Borrow requests", state.metrics.borrowRequests],
+      ["Open reports", state.metrics.openReports],
+    ];
+    for (const [label, value] of entries) {
+      const card = makeElement("article", "admin-metric-card");
+      card.append(makeElement("strong", "admin-metric-value", new Intl.NumberFormat().format(value)));
+      card.append(makeElement("span", "admin-metric-label", label));
+      cards.append(card);
+    }
+    panel.append(cards);
+    panel.append(makeElement("p", "admin-metrics-note", "Visitor counts are approximate unique browsers that opened the site with JavaScript enabled. One person may use more than one browser, and shared devices count once. Random first-party identifiers expire after 30 days; daily records older than 35 days are removed when the counter next runs."));
+    return;
+  }
   if (state.accountTab === "listings") {
     if (state.ownListings.length === 0) {
       panel.append(makeElement("p", "account-empty", "Your shelf is ready for its first item."));
@@ -496,6 +548,29 @@ async function loadAdminReports() {
   }
 }
 
+async function loadAdminMetrics() {
+  if (!state.user?.isAdmin) return;
+  const panel = $("#account-panel");
+  panel.setAttribute("aria-busy", "true");
+  try {
+    const result = await api("/api/admin/metrics");
+    state.metrics = result.metrics || null;
+    renderAccountTab();
+  } catch (error) {
+    setMessage($("#account-message"), error.message, true);
+  } finally {
+    panel.setAttribute("aria-busy", "false");
+  }
+}
+
+async function recordTrafficVisit() {
+  try {
+    await api("/api/traffic/visit", { method: "POST", body: {} });
+  } catch {
+    // Visitor totals are best-effort and must never block the shelf.
+  }
+}
+
 async function updateAdminReport(reportId, action) {
   try {
     await api(`/api/admin/reports/${encodeURIComponent(reportId)}`, { method: "PATCH", body: { action } });
@@ -542,16 +617,24 @@ async function loadMessages() {
 async function submitAuth(form) {
   const mode = $("#auth-dialog").dataset.mode;
   const values = new FormData(form);
-  const payload = { email: values.get("email"), password: values.get("password") };
-  if (mode === "register") {
-    payload.displayName = values.get("displayName");
-    payload.adultConfirmed = values.get("adultConfirmed") === "on";
-    payload.termsVersion = values.get("termsVersion");
-  }
+  const email = values.get("email");
+  const password = values.get("password");
   const submit = $("#auth-submit");
   submit.disabled = true;
-  setMessage($("#auth-message"), mode === "register" ? "Creating your account…" : "Signing in…");
+  setMessage($("#auth-message"), mode === "register" ? "Securing your password and creating the account…" : "Checking your password securely…");
   try {
+    const payload = { email };
+    if (mode === "register") {
+      const salt = makePasswordSalt();
+      payload.salt = salt;
+      payload.passwordHash = await derivePasswordHash(password, salt);
+      payload.displayName = values.get("displayName");
+      payload.adultConfirmed = values.get("adultConfirmed") === "on";
+      payload.termsVersion = values.get("termsVersion");
+    } else {
+      const challenge = await api("/api/auth/challenge", { method: "POST", body: { email } });
+      payload.passwordHash = await derivePasswordHash(password, challenge.salt, challenge.iterations);
+    }
     const result = await api(mode === "register" ? "/api/auth/register" : "/api/auth/login", { method: "POST", body: payload });
     state.billingReady = Boolean(result.billingReady);
     setUser(result.user);
@@ -569,6 +652,7 @@ async function submitAuth(form) {
   } catch (error) {
     setMessage($("#auth-message"), error.message, true);
   } finally {
+    $("#auth-form [name='password']").value = "";
     submit.disabled = false;
   }
 }
@@ -708,7 +792,8 @@ async function submitAccountDeletion(form) {
   submit.disabled = true;
   setMessage($("#delete-message"), "Removing your account and shelf data…");
   try {
-    await api("/api/account/delete", { method: "POST", body: { password: values.get("password"), confirmation: values.get("confirmation") } });
+    const passwordHash = await derivePasswordHash(values.get("password"), state.user.passwordSalt);
+    await api("/api/account/delete", { method: "POST", body: { passwordHash, confirmation: values.get("confirmation") } });
     $("#delete-dialog").close();
     $("#account-dialog").close();
     setUser(null);
@@ -719,6 +804,7 @@ async function submitAccountDeletion(form) {
   } catch (error) {
     setMessage($("#delete-message"), error.message, true);
   } finally {
+    $("#delete-form [name='password']").value = "";
     submit.disabled = false;
   }
 }
@@ -755,6 +841,7 @@ document.addEventListener("click", async (event) => {
     state.accountTab = tab.dataset.accountTab;
     renderAccountTab();
     if (state.accountTab === "reports") await loadAdminReports();
+    if (state.accountTab === "metrics") await loadAdminMetrics();
     return;
   }
 
@@ -826,6 +913,7 @@ $("#delete-form").addEventListener("submit", async (event) => {
 
 $("#year").textContent = String(new Date().getFullYear());
 await Promise.all([loadListings(), refreshSession(), loadBillingAvailability()]);
+void recordTrafficVisit();
 const billingResult = new URLSearchParams(window.location.search).get("billing");
 if (billingResult) {
   const cleaned = new URL(window.location.href);

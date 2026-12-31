@@ -23,9 +23,10 @@
       <ul>
         <li>Your display name and email address when you create an account.</li>
         <li>The time you confirm that you are 18 or older and the version of the Terms you accepted. We do not collect your date of birth.</li>
-        <li>A salted password hash. Commonbox does not store your password in readable form.</li>
+        <li>A password verifier made in your browser with PBKDF2-HMAC-SHA-256, a per-account random salt, and 310,000 iterations. Your plain-text password is not sent to the Worker. Treat the derived verifier as sensitive account material.</li>
         <li>Listings, neighborhood labels, borrow requests, and private exchange messages you create.</li>
         <li>A session cookie that keeps you signed in. It is first-party, HTTP-only, and has a 14-day expiration.</li>
+        <li>A random first-party visitor cookie used to estimate unique browsers opening the site. It lasts 30 days. Daily hashed identifiers older than 35 days are removed when the traffic counter next runs. Commonbox's counter does not store IP addresses or connect visits to account identities.</li>
         <li>If you subscribe to Host Pro, Stripe processes payment details. Commonbox stores Stripe customer and subscription identifiers, not your card number.</li>
       </ul>
 
@@ -39,7 +40,7 @@
       <p>Cloudflare hosts the Worker and D1 database. Stripe handles Host Pro checkout and subscription management when billing is configured. These providers process information needed to provide the service under their own privacy terms.</p>
 
       <h2>Cookies and security</h2>
-      <p>The session cookie is required for account features. It uses <code>HttpOnly</code> and <code>SameSite=Lax</code>; production also sets <code>Secure</code>. The service applies same-origin write checks, rate limits, restrictive browser security headers, and prepared SQL statements. No online service can guarantee perfect security.</p>
+      <p>The session cookie is required for account features. It uses <code>HttpOnly</code> and <code>SameSite=Lax</code>; production also sets <code>Secure</code>. The visitor cookie supports coarse daily traffic counts for the operator. The count reflects browsers, not verified people, and may miss visitors who block cookies or JavaScript. Daily traffic records are retained for up to 35 days while the counter is active. The service applies same-origin write checks, rate limits, restrictive browser security headers, and prepared SQL statements. No online service can guarantee perfect security.</p>
 
       <h2>Database protection</h2>
       <p>Cloudflare D1 encrypts stored database data at rest, and connections between the Worker and D1 use TLS. This is provider-managed storage protection, not end-to-end encryption: Commonbox's Worker reads the information needed to run the service, and private exchange messages are stored as readable application data. Do not use messages to share highly sensitive information.</p>

@@ -22,9 +22,11 @@ Please include the affected route or file, the conditions needed to reproduce th
 ## Known launch gaps
 
 - Email addresses are not verified, and there is no password-reset flow.
+- Password derivation runs in the browser to stay within the Workers Free CPU limit. The Worker receives a salted PBKDF2 verifier rather than the plain-text password; the verifier is still sensitive and is protected in transit by HTTPS.
+- The admin-only Activity endpoint returns aggregate counts. Daily visitor records contain a hash of a random first-party cookie and no IP address; records older than 35 days are pruned on the next counter request. Counts are approximate unique browsers, not verified people.
 - The operator support and privacy inbox is `fortunemeya@gmail.com`; the operator must keep it monitored and respond to reports.
 - Cloudflare's simple rate-limit binding is a regional abuse-control layer, not a strict global quota. It can allow bursts above the configured number. Add a strict shared limiter or stronger bot controls if the threat model requires it.
-- No D1 restore drill has been completed. The Free plan currently has a seven-day point-in-time recovery window; validate the restore path before relying on it for critical records.
+- A restore drill was completed against an isolated D1 database; production was not modified. The Free plan currently has a seven-day point-in-time recovery window.
 - Account authentication, billing, and moderation need a production review using the final Cloudflare account and workers.dev address. The public beta is not a high-assurance identity or messaging service.
 - Privacy and terms pages require review for the organization and location that operate the service.
 

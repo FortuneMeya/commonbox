@@ -49,7 +49,7 @@ Host Pro is intentionally inactive until a real Stripe product and monthly price
 
 ## Security model
 
-- PBKDF2-HMAC-SHA-256 password hashing with a per-user random salt.
+- Browser-side PBKDF2-HMAC-SHA-256 password derivation with a per-user random salt (310,000 iterations); the Worker never receives the plain-text password.
 - Opaque 256-bit session cookies; only SHA-256 token hashes are stored in D1.
 - `HttpOnly`, `SameSite=Lax`, and production `Secure` cookie attributes.
 - Exact-origin checks on browser write requests; no cross-origin API access.
@@ -64,9 +64,11 @@ Cloudflare's built-in rate-limit binding is an abuse-control layer, not a global
 
 Commonbox stores a display name, a normalized email address, a password hash, adult eligibility confirmation time and accepted terms version, and the records users create. It does not request a phone number or a dedicated street-address field. Email verification and account recovery are not available yet. The published privacy policy and terms still need review for the final organization operating the service.
 
+The operator-only Activity tab shows registered members, active listings, requests, open reports, and approximate unique-browser counts for the current day, 7 days, and 30 days. A random first-party cookie supports those counts. Visitor identifiers expire after 30 days; rows older than 35 days are pruned when the counter next runs. The counter does not store IP addresses or connect visits to account identities. Cloudflare Worker analytics remains the place to inspect total request volume and errors.
+
 ## Current scope
 
-The application is an early beta on `app.commonbox.workers.dev`. Workers Issues monitoring is configured in Wrangler. D1 Free plan point-in-time recovery currently provides a seven-day recovery window; no restore drill has been completed. Review `SECURITY.md` and `docs/launch-checklist.md` before relying on it for important exchanges. Email verification, account recovery, and Stripe billing are not configured. No sample inventory or user counts are presented as real activity.
+The application is an early beta on `app.commonbox.workers.dev`. Workers Issues monitoring is configured in Wrangler. A restore drill was completed against an isolated D1 database; production was not modified. Review `SECURITY.md` and `docs/launch-checklist.md` before relying on it for important exchanges. Email verification, account recovery, and Stripe billing are not configured. The operator Activity tab contains only aggregate live counts; no sample inventory or fabricated user counts are presented as real activity.
 
 ## License
 
