@@ -43,4 +43,4 @@ Apply all local migrations with `npm run db:local`, then start `npm run dev`. Th
 
 ## Production setup
 
-Set the production D1 ID in `wrangler.jsonc`, configure the `ADMIN_EMAILS` secret, and configure the Stripe product, price, API key, and signed webhook if billing is enabled. GitHub Actions applies pending remote D1 migrations before deployment; its Cloudflare token needs Worker Editor access to `app` and D1 Edit access to `commonbox-db`.
+Set the production D1 ID in `wrangler.jsonc` and configure the `ADMIN_EMAILS` secret. GitHub Actions applies pending remote D1 migrations before deployment and checks the public home page and health endpoint afterward. Workers Issues is enabled through Wrangler. The deployment token has account-level Worker Scripts Edit and D1 Edit permissions because the Cloudflare permissions cannot be scoped to a single Worker/database. Stripe product, price, API key, and signed webhook setup remain optional and are not configured for this beta.
