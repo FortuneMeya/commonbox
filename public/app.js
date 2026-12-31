@@ -109,10 +109,17 @@ function setUser(user) {
   const accountButtons = $$('[data-action="account"]');
   const listButtons = $$('[data-action="list"]');
   const billingButton = $("#manage-billing");
+  const upgradeButton = $("#upgrade-button");
   const adminTab = $("#admin-tab");
   if (signInButton) signInButton.hidden = Boolean(user);
   accountButtons.forEach((button) => { button.hidden = !user; });
   if (billingButton) billingButton.hidden = !user || user.plan !== "pro";
+  if (upgradeButton) {
+    upgradeButton.disabled = !state.billingReady || user?.plan === "pro";
+    $("#upgrade-label").textContent = user?.plan === "pro"
+      ? "Host Pro is active"
+      : state.billingReady ? "Become a Host Pro" : "Paid plan coming soon";
+  }
   if (adminTab) adminTab.hidden = !user?.isAdmin;
   listButtons.forEach((button) => {
     if (button.classList.contains("primary-nav")) return;
@@ -126,10 +133,22 @@ function setUser(user) {
     $("#billing-note").textContent = user.plan === "pro"
       ? "Host Pro is active on this account. Manage or cancel it from My shelf."
       : state.billingReady ? "Secure monthly checkout · $8/month."
-        : "Checkout activates after the host configures billing.";
+        : "Paid checkout is not active in this beta. No payment is taken.";
   } else {
-    $("#billing-note").textContent = "Checkout activates after the host configures billing.";
+    $("#billing-note").textContent = state.billingReady
+      ? "Secure monthly checkout · $8/month."
+      : "Paid checkout is not active in this beta. No payment is taken.";
   }
+}
+
+async function loadBillingAvailability() {
+  try {
+    const result = await api("/api/health");
+    state.billingReady = Boolean(result.billingReady);
+  } catch {
+    state.billingReady = false;
+  }
+  setUser(state.user);
 }
 
 function categoryLabel(category) {
@@ -225,12 +244,16 @@ function openAuth(mode = "login", afterAuth = "") {
   dialog.dataset.afterAuth = afterAuth;
   const isRegister = mode === "register";
   $("#auth-title").textContent = isRegister ? "Make a little room." : "Welcome back.";
-  $("#auth-copy").textContent = isRegister ? "Create your account to borrow or lend with people nearby." : "Sign in to request an item or add something to the shelf.";
+  $("#auth-copy").textContent = isRegister
+    ? "Create your account to borrow or lend with people nearby. Email is not verified and passwords cannot be reset yet, so use a unique password."
+    : "Sign in to request an item or add something to the shelf.";
   $("#auth-submit").textContent = isRegister ? "Create account" : "Sign in";
   $("#auth-switch-copy").textContent = isRegister ? "Already have an account?" : "New to Commonbox?";
   $('[data-action="toggle-auth"]').textContent = isRegister ? "Sign in" : "Create an account";
   $("#name-field").hidden = !isRegister;
   $("#name-field input").required = isRegister;
+  $("#age-field").hidden = !isRegister;
+  $("#age-confirmation").required = isRegister;
   $("#auth-form [name='password']").autocomplete = isRegister ? "new-password" : "current-password";
   $("#auth-form").reset();
   setMessage($("#auth-message"), "");
@@ -520,7 +543,11 @@ async function submitAuth(form) {
   const mode = $("#auth-dialog").dataset.mode;
   const values = new FormData(form);
   const payload = { email: values.get("email"), password: values.get("password") };
-  if (mode === "register") payload.displayName = values.get("displayName");
+  if (mode === "register") {
+    payload.displayName = values.get("displayName");
+    payload.adultConfirmed = values.get("adultConfirmed") === "on";
+    payload.termsVersion = values.get("termsVersion");
+  }
   const submit = $("#auth-submit");
   submit.disabled = true;
   setMessage($("#auth-message"), mode === "register" ? "Creating your account…" : "Signing in…");
@@ -798,7 +825,7 @@ $("#delete-form").addEventListener("submit", async (event) => {
 });
 
 $("#year").textContent = String(new Date().getFullYear());
-await Promise.all([loadListings(), refreshSession()]);
+await Promise.all([loadListings(), refreshSession(), loadBillingAvailability()]);
 const billingResult = new URLSearchParams(window.location.search).get("billing");
 if (billingResult) {
   const cleaned = new URL(window.location.href);
