@@ -14,19 +14,22 @@ Please include the affected route or file, the conditions needed to reproduce th
 - Browser writes require an exact same-origin `Origin` header.
 - API inputs have size and field limits; SQL uses prepared statements.
 - Static assets and API responses pass through a restrictive content security policy and standard security headers.
+- Cloudflare Workers observability and Workers Issues are enabled in the deployment configuration. A deploy workflow smoke check verifies the public home page and health endpoint.
 - Stripe webhook signatures are verified with a short timestamp window. Billing changes are driven by verified subscription events.
 - Admin review routes check the signed-in account against the `ADMIN_EMAILS` Worker secret.
+- New registrations must submit explicit 18+ confirmation and accept the current Terms and Privacy notice; the app stores the confirmation time and terms version, not date of birth.
 
 ## Known launch gaps
 
 - Email addresses are not verified, and there is no password-reset flow.
-- Operator support and privacy contact details must be configured by the operator.
+- The operator support and privacy inbox is `fortunemeya@gmail.com`; the operator must keep it monitored and respond to reports.
 - Cloudflare's simple rate-limit binding is a regional abuse-control layer, not a strict global quota. It can allow bursts above the configured number. Add a strict shared limiter or stronger bot controls if the threat model requires it.
-- Account authentication, billing, moderation, and database restore procedures need a production review using the final Cloudflare account and domain.
+- No D1 restore drill has been completed. The Free plan currently has a seven-day point-in-time recovery window; validate the restore path before relying on it for critical records.
+- Account authentication, billing, and moderation need a production review using the final Cloudflare account and workers.dev address. The public beta is not a high-assurance identity or messaging service.
 - Privacy and terms pages require review for the organization and location that operate the service.
 
 ## Secrets and deployment
 
-Never commit `.dev.vars`, Cloudflare API tokens, Stripe secret keys, webhook secrets, customer data, or production database exports. Store Worker-only values using `wrangler secret put`. Keep `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in GitHub Actions secrets. Use a narrowly scoped Cloudflare token that can deploy this Worker and access its D1 database only.
+Never commit `.dev.vars`, Cloudflare API tokens, Stripe secret keys, webhook secrets, customer data, or production database exports. Store Worker-only values using `wrangler secret put`. Keep `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` in GitHub Actions secrets. The current 90-day token has account-level Worker Scripts Edit and D1 Edit permissions because Cloudflare does not support limiting those permissions to one Worker or database. Rotate or revoke it if deployment stops, and do not reuse it outside this repository's deployment workflow.
 
 Before deploying a schema change, review the migration and take a database backup. Do not run destructive migrations automatically in the deploy workflow.
