@@ -39,7 +39,7 @@ Local D1 data is created by Wrangler in `.wrangler/` and is ignored by Git. The 
 2. Create the `app` Worker in the same account and enable its `workers.dev` route. With the `commonbox.workers.dev` account subdomain, the public URL is `https://app.commonbox.workers.dev`.
 3. Add `ADMIN_EMAILS` to GitHub Actions secrets for report review. The deploy workflow syncs it to the Worker. Add billing secrets described in `.dev.vars.example` only if billing is enabled.
 4. Add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` to the GitHub repository Actions secrets. The token uses only Worker Scripts Edit and D1 Edit for this Cloudflare account and expires after 90 days. Cloudflare does not offer per-Worker or per-database resource scoping for these permissions, so the token covers every current or future Worker and D1 database in the account.
-5. Push to `main`. GitHub Actions runs checks, applies pending remote D1 migrations, and deploys the Worker and static assets.
+5. Push to `main`. GitHub Actions runs checks, applies pending remote D1 migrations, deploys the Worker and static assets, then verifies the public page and health endpoint.
 
 The database ID is an environment-specific resource identifier, not a secret. API keys and webhook secrets belong in Cloudflare Worker secrets or GitHub Actions secrets, never in tracked files.
 
@@ -62,11 +62,11 @@ Cloudflare's built-in rate-limit binding is an abuse-control layer, not a global
 
 ## Account and privacy notes
 
-Commonbox stores a display name, a normalized email address, a password hash, and the records users create. It does not request a phone number or a dedicated street-address field. Email verification and account recovery are not available yet. The published privacy policy and terms still need review for the final organization operating the service.
+Commonbox stores a display name, a normalized email address, a password hash, adult eligibility confirmation time and accepted terms version, and the records users create. It does not request a phone number or a dedicated street-address field. Email verification and account recovery are not available yet. The published privacy policy and terms still need review for the final organization operating the service.
 
 ## Current scope
 
-The application is an early beta on `app.commonbox.workers.dev`. Review `SECURITY.md`, configure backups and monitoring, and complete the remaining items in `docs/launch-checklist.md` before relying on it for important exchanges. Email verification and account recovery are not yet wired, and Stripe billing is not configured. No sample inventory or user counts are presented as real activity.
+The application is an early beta on `app.commonbox.workers.dev`. Workers Issues monitoring is configured in Wrangler. D1 Free plan point-in-time recovery currently provides a seven-day recovery window; no restore drill has been completed. Review `SECURITY.md` and `docs/launch-checklist.md` before relying on it for important exchanges. Email verification, account recovery, and Stripe billing are not configured. No sample inventory or user counts are presented as real activity.
 
 ## License
 
