@@ -22,6 +22,7 @@
       <h2>Information Commonbox stores</h2>
       <ul>
         <li>Your display name and email address when you create an account.</li>
+        <li>The time you confirm that you are 18 or older and the version of the Terms you accepted. We do not collect your date of birth.</li>
         <li>A salted password hash. Commonbox does not store your password in readable form.</li>
         <li>Listings, neighborhood labels, borrow requests, and private exchange messages you create.</li>
         <li>A session cookie that keeps you signed in. It is first-party, HTTP-only, and has a 14-day expiration.</li>
@@ -44,10 +45,10 @@
       <p>Cloudflare D1 encrypts stored database data at rest, and connections between the Worker and D1 use TLS. This is provider-managed storage protection, not end-to-end encryption: Commonbox's Worker reads the information needed to run the service, and private exchange messages are stored as readable application data. Do not use messages to share highly sensitive information.</p>
 
       <h2>Account limitations</h2>
-      <p>Account email addresses are not verified and password recovery is not available yet. Use an email address you control and a unique password. If you lose that password, you currently cannot reset it.</p>
+      <p>Commonbox accounts are limited to adults 18 or older. Account email addresses are not verified and password recovery is not available yet. Use an email address you control and a unique password. If you lose that password, you currently cannot reset it.</p>
 
       <h2>Retention and deletion</h2>
-      <p>You can delete a free account from My shelf after confirming your password. Deletion removes the account, its listings, requests, and messages. If Host Pro is active, cancel it through Manage Host Pro first; account deletion becomes available after the subscription is no longer active. Minimal payment event identifiers may remain for reliable billing processing.</p>
+      <p>You can delete a free account from My shelf after confirming your password. Deletion removes the account, its listings, requests, messages, and signup confirmation from the live database. Cloudflare D1 point-in-time recovery can retain earlier database states for up to seven days on the Free plan, so recently deleted data may remain in recovery history during that window. If Host Pro is active, cancel it through Manage Host Pro first; account deletion becomes available after the subscription is no longer active. Minimal payment event identifiers may remain for reliable billing processing.</p>
 
       <h2>Questions</h2>
       <p>For account data, use the account controls. For privacy requests, support, or safety concerns, email <a href="mailto:fortunemeya@gmail.com">fortunemeya@gmail.com</a>.</p>
