@@ -28,6 +28,14 @@ test("public display names reject contact details and street addresses", () => {
   assert.equal(internals.isSafePublicDisplayName("123 Main Street"), false);
 });
 
+test("registration requires explicit 18+ confirmation and the current policy version", () => {
+  const consent = { adultConfirmed: true, termsVersion: internals.TERMS_VERSION };
+  assert.equal(internals.hasValidSignupConsent(consent), true);
+  assert.equal(internals.hasValidSignupConsent({ ...consent, adultConfirmed: false }), false);
+  assert.equal(internals.hasValidSignupConsent({ ...consent, adultConfirmed: "true" }), false);
+  assert.equal(internals.hasValidSignupConsent({ ...consent, termsVersion: "older-version" }), false);
+});
+
 test("constant-time comparison only accepts identical strings", () => {
   assert.equal(internals.safeEqual("same-value", "same-value"), true);
   assert.equal(internals.safeEqual("same-value", "different"), false);

@@ -2,6 +2,7 @@ const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const PASSWORD_ITERATIONS = 310_000;
 const SESSION_DAYS = 14;
+const TERMS_VERSION = "2026-12-30";
 const MAX_JSON_BYTES = 16 * 1024;
 const FREE_LISTING_LIMIT = 5;
 const CATEGORY_SET = new Set(["tools", "outdoors", "home", "hosting", "creative", "other"]);
@@ -78,6 +79,10 @@ function normalizeEmail(value) {
   const email = value.trim().toLowerCase();
   if (email.length < 5 || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(email)) return null;
   return email;
+}
+
+function hasValidSignupConsent(body) {
+  return body?.adultConfirmed === true && body?.termsVersion === TERMS_VERSION;
 }
 
 function cleanText(value, min, max) {
@@ -287,6 +292,9 @@ async function register(request, env) {
   const displayName = cleanText(body.displayName, 2, 40);
   const email = normalizeEmail(body.email);
   const password = typeof body.password === "string" ? body.password : "";
+  if (!hasValidSignupConsent(body)) {
+    throw new HttpError(400, "Confirm that you are at least 18 and accept the current Terms and Privacy notice.");
+  }
   if (!displayName || !isSafePublicDisplayName(displayName) || !email || password.length < 12 || password.length > 128) {
     throw new HttpError(400, "Use a name of 2–40 characters without contact details, a valid email, and a password of 12–128 characters.");
   }
@@ -296,8 +304,8 @@ async function register(request, env) {
   const now = Date.now();
   try {
     await env.DB.prepare(
-      "INSERT INTO users(id, email, display_name, password_salt, password_hash, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-    ).bind(id, email, displayName, salt, passwordHash, now).run();
+      "INSERT INTO users(id, email, display_name, password_salt, password_hash, adult_confirmed_at, terms_version, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    ).bind(id, email, displayName, salt, passwordHash, now, TERMS_VERSION, now).run();
   } catch {
     throw new HttpError(409, "An account could not be created with those details.");
   }
@@ -676,7 +684,9 @@ async function stripeWebhook(request, env) {
 async function routeApi(request, env, url) {
   const method = request.method.toUpperCase();
   const path = url.pathname;
-  if (method === "GET" && path === "/api/health") return json({ status: "ok" });
+  if (method === "GET" && path === "/api/health") {
+    return json({ status: "ok", billingReady: Boolean(env.STRIPE_SECRET_KEY && env.STRIPE_PRICE_ID && env.STRIPE_WEBHOOK_SECRET) });
+  }
   if (method === "GET" && path === "/api/listings") return listListings(request, env);
   if (method === "POST" && path === "/api/webhooks/stripe") return stripeWebhook(request, env);
 
@@ -764,6 +774,8 @@ export const internals = {
   safeEqual,
   containsPrivateDetails,
   isSafePublicDisplayName,
+  hasValidSignupConsent,
+  TERMS_VERSION,
   REPORT_REASON_SET,
   parseStripeHeader,
   verifyStripeSignature,
