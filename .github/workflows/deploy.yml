@@ -51,6 +51,16 @@ jobs:
           accountId: ${{ env.CLOUDFLARE_ACCOUNT_ID }}
           command: deploy
 
-      - name: Explain skipped deployment
+      - name: Verify public deployment
+        if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error https://app.commonbox.workers.dev/ -o /dev/null
+          health="$(curl --fail --silent --show-error https://app.commonbox.workers.dev/api/health)"
+          printf '%s' "$health" | node -e 'let input=""; process.stdin.on("data", chunk => input += chunk); process.stdin.on("end", () => { const result = JSON.parse(input); if (result.status !== "ok" || typeof result.billingReady !== "boolean") process.exit(1); console.log(`Public health check passed (billingReady=${result.billingReady}).`); });'
+
+      - name: Stop when deployment secrets are missing
         if: env.CLOUDFLARE_API_TOKEN == '' || env.CLOUDFLARE_ACCOUNT_ID == ''
-        run: echo "Cloud deployment is ready. Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repository secrets to enable it."
+        run: |
+          echo "Deployment blocked: CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID repository secrets are required."
+          exit 1
